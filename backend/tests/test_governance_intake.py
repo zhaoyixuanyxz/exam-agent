@@ -1,11 +1,19 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
+from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem, QuestionAsset
 from app.db.sync_session import sync_session
 from app.main import app
-from app.services.governance_kinds import KIND_PRACTICE_A, KIND_PRACTICE_Q, SOURCE_CHAT, STATUS_MISSING
-from app.services.governance_intake import record_chat_generation
+from app.services.governance_kinds import (
+    KIND_PRACTICE_A,
+    KIND_PRACTICE_Q,
+    KIND_STRUCTURED,
+    SOURCE_CHAT,
+    SOURCE_STRUCTURED,
+    STATUS_MISSING,
+    structured_generation_id,
+)
+from app.services.governance_intake import record_chat_generation, sync_structured_group
 
 
 def _paper(client: TestClient) -> tuple[str, str]:
@@ -103,4 +111,89 @@ def test_same_generation_updates_not_second_group():
             s.commit()
             assert g1 == g2
             groups = list(s.scalars(select(GovernanceGroup).where(GovernanceGroup.generation_id == "gen-u")))
+            assert len(groups) == 1
+
+
+def test_sync_structured_group_one_item_per_question():
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        parsed = {
+            "title": "t",
+            "sections": [{
+                "title": "一",
+                "questions": [
+                    {"order_index": 1, "qtype": "单选", "stem": "题1", "options": ["A"], "blocks": []},
+                    {"order_index": 2, "qtype": "填空", "stem": "题2", "options": [], "blocks": []},
+                ],
+            }],
+        }
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid,
+                source_type="test",
+                display_name="卷甲",
+                structured_confirm_status="confirmed",
+                structured_version=1,
+                parsed_json=parsed,
+                alignment_json={"subject": "数学", "grade_min": "初二", "grade_max": "初二"},
+            )
+            s.add(p)
+            s.commit()
+            pid = p.id
+        from app.services.question_assets import rebuild_question_assets_for_paper_id
+        n = rebuild_question_assets_for_paper_id(pid)
+        assert n == 2
+        with sync_session() as s:
+            p = s.get(ExamPaper, pid)
+            gid = sync_structured_group(s, paper=p)
+            s.commit()
+            items = list(s.scalars(select(GovernanceItem).where(GovernanceItem.group_id == gid)))
+            assert len(items) == 2
+            assert all(i.kind == KIND_STRUCTURED for i in items)
+            assert all(i.status == "pending_review" for i in items)
+            assets = list(s.scalars(select(QuestionAsset).where(QuestionAsset.paper_id == pid)))
+            assert all(a.review_status == "pending_review" for a in assets)
+            g = s.get(GovernanceGroup, gid)
+            assert g.source == SOURCE_STRUCTURED
+            assert g.generation_id == structured_generation_id(pid, 1)
+
+
+def test_sync_structured_group_inplace_same_generation():
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        parsed = {
+            "title": "t",
+            "sections": [{
+                "title": "一",
+                "questions": [
+                    {"order_index": 1, "qtype": "单选", "stem": "题1", "options": ["A"], "blocks": []},
+                ],
+            }],
+        }
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid, source_type="test",
+                structured_confirm_status="confirmed", structured_version=1,
+                parsed_json=parsed,
+                alignment_json={"subject": "数学", "grade_min": "初一", "grade_max": "初一"},
+            )
+            s.add(p)
+            s.commit()
+            pid = p.id
+        from app.services.question_assets import rebuild_question_assets_for_paper_id
+        rebuild_question_assets_for_paper_id(pid)
+        with sync_session() as s:
+            p = s.get(ExamPaper, pid)
+            g1 = sync_structured_group(s, paper=p)
+            g2 = sync_structured_group(s, paper=p)
+            s.commit()
+            assert g1 == g2
+            groups = list(
+                s.scalars(
+                    select(GovernanceGroup).where(
+                        GovernanceGroup.paper_id == pid,
+                        GovernanceGroup.source == SOURCE_STRUCTURED,
+                    )
+                )
+            )
             assert len(groups) == 1

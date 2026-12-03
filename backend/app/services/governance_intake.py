@@ -4,18 +4,25 @@ import uuid
 from datetime import datetime
 from typing import Any, Iterable, Sequence
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
+from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem, QuestionAsset
 from app.services.governance_kinds import (
+    KIND_STRUCTURED,
     SOURCE_CHAT,
+    SOURCE_STRUCTURED,
     STATUS_APPROVED,
     STATUS_MISSING,
     STATUS_PENDING,
     artifact_kind_to_item_kind,
+    structured_generation_id,
 )
-from app.services.governance_preview import preview_from_knowledge_json, preview_from_practice_json
+from app.services.governance_preview import (
+    preview_from_knowledge_json,
+    preview_from_practice_json,
+    preview_from_question_asset,
+)
 
 
 def record_chat_generation(
@@ -94,6 +101,77 @@ def record_chat_generation(
                 row.status = STATUS_MISSING
                 row.artifact_id = None
         row.updated_at = now
+    session.flush()
+    return group.id
+
+
+def sync_structured_group(session: Session, *, paper: ExamPaper) -> str:
+    sv = int(paper.structured_version or 0)
+    gen_id = structured_generation_id(paper.id, sv)
+    now = datetime.utcnow()
+    align = paper.alignment_json
+    snapshot = dict(align) if isinstance(align, dict) else {}
+
+    group = session.scalar(
+        select(GovernanceGroup).where(
+            GovernanceGroup.source == SOURCE_STRUCTURED,
+            GovernanceGroup.generation_id == gen_id,
+        )
+    )
+    if group is None:
+        group = GovernanceGroup(
+            id=str(uuid.uuid4()),
+            source=SOURCE_STRUCTURED,
+            status=STATUS_PENDING,
+            conversation_id=paper.conversation_id,
+            paper_id=paper.id,
+            knowledge_point_key=None,
+            generation_id=gen_id,
+            reject_reason=None,
+            config_snapshot_json=snapshot or None,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(group)
+        session.flush()
+    else:
+        group.status = STATUS_PENDING
+        group.reject_reason = None
+        group.updated_at = now
+        if snapshot:
+            group.config_snapshot_json = snapshot
+
+    session.execute(delete(GovernanceItem).where(GovernanceItem.group_id == group.id))
+
+    assets = list(
+        session.scalars(
+            select(QuestionAsset)
+            .where(
+                QuestionAsset.paper_id == paper.id,
+                QuestionAsset.structured_version == sv,
+            )
+            .order_by(QuestionAsset.question_order)
+        ).all()
+    )
+    for qa in assets:
+        qa.review_status = STATUS_PENDING
+        qa.updated_at = now
+        session.add(
+            GovernanceItem(
+                id=str(uuid.uuid4()),
+                group_id=group.id,
+                kind=KIND_STRUCTURED,
+                status=STATUS_PENDING,
+                question_asset_id=qa.id,
+                preview_text=preview_from_question_asset(
+                    stem=qa.stem,
+                    options=qa.options_json,
+                    answer=qa.answer,
+                ),
+                created_at=now,
+                updated_at=now,
+            )
+        )
     session.flush()
     return group.id
 
