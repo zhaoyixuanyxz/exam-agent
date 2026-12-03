@@ -24,6 +24,8 @@ from app.services.question_bank_query import (
     question_asset_to_dto,
 )
 from app.db.models import QuestionAsset
+from app.services.governance_kinds import KIND_STRUCTURED
+from app.services.question_bank_query import load_approved_bank_item
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
@@ -93,23 +95,33 @@ def get_question_detail(
         return dto
 
 
-@router.patch("/question-bank/{asset_id}", response_model=QuestionAssetDTO)
+@router.patch("/question-bank/{item_id}", response_model=QuestionAssetDTO)
 def patch_question(
-    asset_id: str,
+    item_id: str,
     body: QuestionAssetPatchRequest,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> QuestionAssetDTO:
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
-        qa = s.get(QuestionAsset, asset_id)
-        if not qa:
+        item = load_approved_bank_item(s, user=user, item_id=item_id)
+        if item is None:
+            raise HTTPException(404, "未在可用区")
+        if item.kind != KIND_STRUCTURED:
+            raise HTTPException(404, "未在可用区")
+        if not item.question_asset_id:
+            raise HTTPException(404, "未在可用区")
+        qa = s.get(QuestionAsset, item.question_asset_id)
+        if qa is None:
             raise HTTPException(404, "not found")
         if (user.role or "") not in ("admin", "researcher"):
             o = qa.owner_user_id
             if o and str(o) not in (str(user.id), str(DEFAULT_USER_ID)):
                 raise HTTPException(403, "forbidden")
-        apply_question_patch(s, qa=qa, body=body, actor_user_id=uid)
+        try:
+            apply_question_patch(s, qa=qa, body=body, actor_user_id=uid)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         s.commit()
         s.refresh(qa)
         return question_asset_to_dto(s, qa)

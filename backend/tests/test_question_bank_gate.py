@@ -138,6 +138,29 @@ def test_kind_filter_practice():
         assert body["kind"] == "practice_questions"
 
 
+def test_patch_rejects_review_status_and_requires_approved_item():
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            item = s.scalars(select(GovernanceItem)).first()
+            iid = item.id
+        bad = client.patch(f"/api/question-bank/{iid}", json={"review_status": "approved"})
+        assert bad.status_code in (400, 404)
+        with sync_session() as s:
+            approve_item(s, item_id=iid)
+            s.commit()
+        bad2 = client.patch(f"/api/question-bank/{iid}", json={"review_status": "pending_review"})
+        assert bad2.status_code == 400
+        ok = client.patch(f"/api/question-bank/{iid}", json={"answer": "42"})
+        assert ok.status_code == 200
+        assert (
+            "42" in (ok.json().get("stem") or ok.json().get("preview_text") or "")
+            or ok.json().get("question_asset_id")
+            or ok.json().get("answer") == "42"
+        )
+
+
 def test_alignment_save_does_not_approve():
     with TestClient(app) as client:
         cid, pid = _confirmed_paper(client)

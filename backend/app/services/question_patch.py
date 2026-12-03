@@ -29,7 +29,7 @@ def apply_question_patch(
     if body.quality_status is not None:
         qa.quality_status = str(body.quality_status)
     if body.review_status is not None:
-        qa.review_status = str(body.review_status)
+        raise ValueError("审核状态请在治理台修改")
     if body.answer is not None:
         qa.answer = body.answer
     if body.explanation is not None:
