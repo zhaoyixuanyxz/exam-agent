@@ -10,10 +10,11 @@ from app.services.edu_policy_refresh import _collect_filtered_items, refresh_edu
 
 
 class FakeResp:
-    def __init__(self, status, text, headers=None):
+    def __init__(self, status, text, headers=None, url=None):
         self.status_code = status
         self.text = text
         self.headers = headers or {"content-type": "text/html"}
+        self.url = url or ""
 
 
 class FakeClient:
@@ -23,7 +24,10 @@ class FakeClient:
 
     def get(self, url, **kwargs):
         self.gets.append(url)
-        return self.mapping[url]
+        resp = self.mapping[url]
+        if not resp.url:
+            resp.url = url
+        return resp
 
 
 def _base_policy_mapping(**extra) -> dict:
@@ -201,3 +205,126 @@ def test_article_fetch_error_sets_unread_keeps_source_ok():
             ).one()
             assert row.hints_status == "unread"
             assert row.exam_shift is None
+
+
+def test_extra_listing_non_200_skipped_when_primary_has_rows():
+    article = "https://www.pep.com.cn/extra-page-item"
+    list_html = (
+        f'<a href="{article}">人教版义务教育教科书</a> 2026-05-01'
+    )
+    pep_list = "https://www.pep.com.cn/rjdt/rjdt/"
+    pep_p2 = "https://www.pep.com.cn/rjdt/rjdt/index_1.shtml"
+
+    with TestClient(app) as client:
+        mapping = _base_policy_mapping(
+            **{
+                pep_list: FakeResp(200, list_html),
+                pep_p2: FakeResp(500, "gone"),
+                article: FakeResp(200, "<html><p>课标</p></html>"),
+            }
+        )
+        c = FakeClient(mapping)
+        items, status = _collect_filtered_items(
+            c, "pep-news", (pep_list, pep_p2), date(2026, 12, 3)
+        )
+        assert status == "ok"
+        assert len(items) == 1
+
+
+def test_article_off_allowlist_redirect_unread_no_hints(monkeypatch):
+    article = "https://www.pep.com.cn/redirect-off"
+    list_html = (
+        f'<a href="{article}">人教版义务教育教科书</a> 2026-05-01'
+    )
+    pep_list = "https://www.pep.com.cn/rjdt/rjdt/"
+    pep_p2 = "https://www.pep.com.cn/rjdt/rjdt/index_1.shtml"
+
+    with TestClient(app) as client:
+        calls = {"n": 0}
+
+        def fake_hints(text):
+            calls["n"] += 1
+            from app.services.edu_policy_hints import PolicyHints
+
+            return PolicyHints("a", "b", "c", "ok")
+
+        monkeypatch.setattr(
+            "app.services.edu_policy_refresh.generate_policy_hints", fake_hints
+        )
+        mapping = _base_policy_mapping(
+            **{
+                pep_list: FakeResp(200, list_html),
+                pep_p2: FakeResp(200, "<html></html>"),
+                article: FakeResp(
+                    200,
+                    "evil",
+                    headers={"content-type": "text/html"},
+                    url="https://example.com/stolen",
+                ),
+            }
+        )
+        refresh_edu_policy(http=FakeClient(mapping), today=date(2026, 12, 3))
+        assert calls["n"] == 0
+        with sync_session() as s:
+            row = s.scalars(
+                select(EduPolicyItem).where(EduPolicyItem.canonical_url == article)
+            ).one()
+            assert row.hints_status == "unread"
+
+
+def test_article_non_html_content_type_unread(monkeypatch):
+    article = "https://www.pep.com.cn/pdf-only"
+    list_html = (
+        f'<a href="{article}">人教版义务教育教科书</a> 2026-05-01'
+    )
+    pep_list = "https://www.pep.com.cn/rjdt/rjdt/"
+    pep_p2 = "https://www.pep.com.cn/rjdt/rjdt/index_1.shtml"
+
+    with TestClient(app) as client:
+        calls = {"n": 0}
+
+        def fake_hints(text):
+            calls["n"] += 1
+            from app.services.edu_policy_hints import PolicyHints
+
+            return PolicyHints("a", "b", "c", "ok")
+
+        monkeypatch.setattr(
+            "app.services.edu_policy_refresh.generate_policy_hints", fake_hints
+        )
+        mapping = _base_policy_mapping(
+            **{
+                pep_list: FakeResp(200, list_html),
+                pep_p2: FakeResp(200, "<html></html>"),
+                article: FakeResp(
+                    200,
+                    "%PDF",
+                    headers={"content-type": "application/pdf"},
+                    url=article,
+                ),
+            }
+        )
+        refresh_edu_policy(http=FakeClient(mapping), today=date(2026, 12, 3))
+        assert calls["n"] == 0
+        with sync_session() as s:
+            row = s.scalars(
+                select(EduPolicyItem).where(EduPolicyItem.canonical_url == article)
+            ).one()
+            assert row.hints_status == "unread"
+
+
+def test_dedup_listing_by_title_and_published_at():
+    pep_list = "https://www.pep.com.cn/rjdt/rjdt/"
+    u1 = "https://www.pep.com.cn/dup-a"
+    u2 = "https://www.pep.com.cn/dup-b"
+    list_html = (
+        f'<a href="{u1}">人教版义务教育教科书</a> 2026-05-01'
+        f'<a href="{u2}">人教版义务教育教科书</a> 2026-05-01'
+    )
+    mapping = _base_policy_mapping(**{pep_list: FakeResp(200, list_html)})
+    c = FakeClient(mapping)
+    items, status = _collect_filtered_items(
+        c, "pep-news", (pep_list,), date(2026, 12, 3)
+    )
+    assert status == "ok"
+    assert len(items) == 1

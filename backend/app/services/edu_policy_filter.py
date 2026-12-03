@@ -1,9 +1,16 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urljoin, urlparse, urlunparse
+from zoneinfo import ZoneInfo
 
 from app.services.edu_policy_sources import source_by_id
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+
+def shanghai_today() -> date:
+    return datetime.now(SHANGHAI).date()
 
 RULER = (
     "课程标准",
