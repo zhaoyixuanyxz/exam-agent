@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { textForChatDisplay } from "../utils/chatDisplay";
+import { clipStreamingDisplay, shouldFlushStreamUi } from "../utils/streamUiThrottle";
 
 const API = "";
 
@@ -138,6 +139,51 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
       (async () => {
         let assistant = "";
         let failed = false;
+        let lastTokenUiFlush = 0;
+        let pendingTokenFlush = false;
+        let eventsSinceYield = 0;
+        const flushStreamingUi = (force = false) => {
+          const hidden =
+            typeof document !== "undefined" && typeof document.hidden === "boolean"
+              ? document.hidden
+              : false;
+          const now = Date.now();
+          // 可见页也必须节流：隧道攒包后一帧内几百 token 会把主线程打满 → Chrome「页面无响应」。
+          if (
+            !shouldFlushStreamUi(now, lastTokenUiFlush, {
+              force,
+              hidden,
+              visibleIntervalMs: 150,
+              hiddenIntervalMs: 2000,
+            })
+          ) {
+            pendingTokenFlush = true;
+            return;
+          }
+          lastTokenUiFlush = now;
+          pendingTokenFlush = false;
+          const display = clipStreamingDisplay(textForChatDisplay(assistant));
+          setJobs((prev) => {
+            const cur = prev[conversationId] ?? emptyJob();
+            if (!cur.busy) return prev;
+            return {
+              ...prev,
+              [conversationId]: {
+                ...cur,
+                statusHint: "",
+                streaming: display,
+              },
+            };
+          });
+        };
+        const onVisibility = () => {
+          if (typeof document === "undefined" || document.hidden) return;
+          if (!assistant) return;
+          flushStreamingUi(true);
+        };
+        if (typeof document !== "undefined") {
+          document.addEventListener("visibilitychange", onVisibility);
+        }
         try {
           const res = await fetch(`${API}/api/chat/stream`, {
             method: "POST",
@@ -168,6 +214,7 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
               } catch {
                 continue;
               }
+              eventsSinceYield += 1;
               if (ev.event === "meta" && ev.data?.paper_id != null) {
                 const pid = String(ev.data.paper_id);
                 setJobs((prev) => {
@@ -191,19 +238,7 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
               }
               if (ev.event === "token" && ev.data?.t) {
                 assistant += String(ev.data.t);
-                const display = textForChatDisplay(assistant);
-                setJobs((prev) => {
-                  const cur = prev[conversationId] ?? emptyJob();
-                  if (!cur.busy) return prev;
-                  return {
-                    ...prev,
-                    [conversationId]: {
-                      ...cur,
-                      statusHint: "",
-                      streaming: display,
-                    },
-                  };
-                });
+                flushStreamingUi(false);
               }
               if (ev.event === "artifacts" && ev.data?.items) {
                 setJobs((prev) => {
@@ -220,18 +255,17 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
               }
               if (ev.event === "error" && ev.data?.message) {
                 assistant += `\n⚠️ ${ev.data.message}`;
-                const display = textForChatDisplay(assistant);
-                setJobs((prev) => {
-                  const cur = prev[conversationId] ?? emptyJob();
-                  if (!cur.busy) return prev;
-                  return {
-                    ...prev,
-                    [conversationId]: { ...cur, streaming: display, statusHint: "" },
-                  };
-                });
+                flushStreamingUi(true);
+              }
+              // 隧道一次吐出大量 SSE 时让出主线程，避免「页面无响应」。
+              if (eventsSinceYield >= 40) {
+                eventsSinceYield = 0;
+                await new Promise<void>((r) => setTimeout(r, 0));
+                if (pendingTokenFlush) flushStreamingUi(false);
               }
             }
           }
+          if (pendingTokenFlush || assistant) flushStreamingUi(true);
         } catch (e) {
           if (!signal.aborted && !isAbortError(e)) {
             failed = true;
@@ -251,6 +285,9 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
             });
           }
         } finally {
+          if (typeof document !== "undefined") {
+            document.removeEventListener("visibilitychange", onVisibility);
+          }
           controllersRef.current.delete(conversationId);
           if (failed) return;
           if (signal.aborted) {

@@ -147,3 +147,113 @@ def apply_sqlite_exam_paper_anthology_split_status(connection: Connection) -> No
                 "VARCHAR(32) DEFAULT 'none'"
             )
         )
+
+
+def apply_sqlite_governance_tables(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS governance_groups (
+                id VARCHAR(36) PRIMARY KEY,
+                source VARCHAR(32) NOT NULL,
+                status VARCHAR(32) DEFAULT 'pending_review',
+                conversation_id VARCHAR(36) NOT NULL,
+                paper_id VARCHAR(36) NOT NULL,
+                knowledge_point_key VARCHAR(256),
+                generation_id VARCHAR(128) NOT NULL,
+                reject_reason TEXT,
+                config_snapshot_json TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS governance_items (
+                id VARCHAR(36) PRIMARY KEY,
+                group_id VARCHAR(36) NOT NULL,
+                kind VARCHAR(64) NOT NULL,
+                status VARCHAR(32) DEFAULT 'pending_review',
+                artifact_id VARCHAR(36),
+                question_asset_id VARCHAR(36),
+                preview_text TEXT,
+                reject_reason TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_gov_group_source_generation "
+            "ON governance_groups(source, generation_id)"
+        )
+    )
+
+
+def apply_sqlite_remix_jobs(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS remix_jobs (
+                id VARCHAR(36) PRIMARY KEY,
+                source_item_id VARCHAR(36) NOT NULL,
+                remix_kind VARCHAR(64) NOT NULL,
+                status VARCHAR(32) DEFAULT 'running',
+                governance_group_id VARCHAR(36),
+                message TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_remix_jobs_running_item "
+            "ON remix_jobs(source_item_id) WHERE status = 'running'"
+        )
+    )
+
+
+def apply_sqlite_edu_policy_tables(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS edu_policy_items (
+                id VARCHAR(36) PRIMARY KEY,
+                source_id VARCHAR(32) NOT NULL,
+                title VARCHAR(512) NOT NULL,
+                published_at DATETIME,
+                canonical_url VARCHAR(1024) NOT NULL,
+                exam_shift TEXT,
+                item_mix TEXT,
+                tutoring_focus TEXT,
+                hints_status VARCHAR(16) DEFAULT 'unread',
+                fetched_at DATETIME,
+                title_hash VARCHAR(64) DEFAULT ''
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_edu_policy_url "
+            "ON edu_policy_items(canonical_url)"
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS edu_policy_refresh_state (
+                id VARCHAR(32) PRIMARY KEY,
+                last_success_at DATETIME,
+                source_status_json TEXT
+            )
+            """
+        )
+    )

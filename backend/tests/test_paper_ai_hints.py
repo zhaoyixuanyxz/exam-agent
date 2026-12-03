@@ -158,3 +158,21 @@ def test_build_practice_system_prompt_snapshot_highschool_math_hard():
     )
     assert "高中数学·难题" in sys or "反套路" in sys
     assert "高三" in sys or "高中" in sys
+
+
+def test_extra_instructions_appended():
+    sys = build_practice_system_prompt(
+        knowledge_point_name="垂径",
+        n_use=3,
+        subject="数学",
+        grade_range="初三",
+        difficulty="medium",
+        qtype_constraint="填空",
+        allowed_qtypes=["填空"],
+        include_figures=False,
+        no_fig_rule="",
+        paper_ctx="",
+        extra_instructions="【复刻锁】考法必须是：先垂径再勾股。禁止照抄原题。",
+    )
+    assert "【复刻锁】" in sys
+    assert "先垂径再勾股" in sys

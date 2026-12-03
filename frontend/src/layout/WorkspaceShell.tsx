@@ -5,7 +5,7 @@ import { Chat, type ChatBootAction } from "../components/Chat";
 import { ConversationSidebar } from "../components/ConversationSidebar";
 import { MultiPaperAnalysisPrototype } from "../components/MultiPaperAnalysisPrototype";
 import { GovernancePage } from "../pages/GovernancePage";
-import { OrgPage } from "../pages/OrgPage";
+import { EduPolicyPage } from "../pages/EduPolicyPage";
 import { QuestionBankPage } from "../pages/QuestionBankPage";
 import { UserGuidePage } from "../pages/UserGuidePage";
 import { useStreamJobs } from "../context/StreamJobsContext";
@@ -49,11 +49,11 @@ function NavBar() {
       <NavLink className={({ isActive }) => navItem(isActive)} to="/question-bank">
         题库
       </NavLink>
+      <NavLink className={({ isActive }) => navItem(isActive)} to="/edu-policy">
+        政策
+      </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/governance">
         治理
-      </NavLink>
-      <NavLink className={({ isActive }) => navItem(isActive)} to="/org">
-        组织
       </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/guide" end>
         操作指南
@@ -192,8 +192,8 @@ export function WorkspaceShell() {
             />
             <Route path="/multi" element={<MultiPaperAnalysisPrototype conversationId={conversationId} />} />
             <Route path="/question-bank" element={<QuestionBankPage />} />
+            <Route path="/edu-policy" element={<EduPolicyPage />} />
             <Route path="/governance" element={<GovernancePage />} />
-            <Route path="/org" element={<OrgPage />} />
             <Route path="/guide" element={<UserGuidePage />} />
             <Route path="*" element={<Navigate to="/workbench" replace />} />
           </Routes>

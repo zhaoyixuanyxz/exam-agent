@@ -27,6 +27,9 @@ from app.models.schemas import StructuredPaper
 from app.db.session import SessionLocal, get_session
 from app.db.sync_session import sync_session
 from app.services.agent_thread_repair import repair_dangling_tool_calls
+from app.services.alignment_save import ALLOWED_SUBJECTS, build_alignment_json
+from app.services.question_assets import rebuild_question_assets_for_paper_id
+from app.services.anthology_ranges import confirm_blocked_message
 from app.services.conversation_delete import (
     collect_conversation_file_paths,
     delete_conversation_cascade,
@@ -41,7 +44,6 @@ from app.services.llm_errors import user_message_for_llm_error
 from app.services.page_text import EMPTY_PAPER_MESSAGE
 from app.services.parsers.pipeline import parse_input
 from app.services.practice_json_recovery import try_recover_practice_pdf_from_assistant_text
-from app.services.question_assets import rebuild_question_assets_for_paper_id
 from app.services.storage import new_stored_path
 from app.services.structured_inspect import build_summary_from_parsed, list_anomalies
 from app.services.vision_read import read_image_text
@@ -251,6 +253,7 @@ async def chat_stream(
     files: list[UploadFile] | None = File(None),
     target_paper_id: str | None = Form(None),
     practice_generate_config: str | None = Form(None),
+    client_display: str | None = Form(None),
 ):
     conv = await session.get(Conversation, conversation_id)
     if not conv:
@@ -413,12 +416,17 @@ async def chat_stream(
         "工具调用的 paper_id 必须与上述 paper_id 一致。\n\n"
     )
     user_content = ctx + base_msg + practice_config_fragment
+    # 线程气泡只存老师可见文案；系统上下文与练习配置仅进 Agent HumanMessage。
+    storage_content = user_message_content_for_storage(
+        base_msg=base_msg,
+        client_display=client_display,
+    )
 
     session.add(
         Message(
             conversation_id=conversation_id,
             role="user",
-            content=user_content,
+            content=storage_content,
         )
     )
     await session.commit()
@@ -555,8 +563,20 @@ async def chat_stream(
             _agent_run_tasks[conversation_id] = asyncio.create_task(agent_runner())
 
         try:
+            # Cloudflare / reverse proxies often idle-timeout ~100s with no bytes.
+            # Long tool runs (合订拆题) emit few tokens — ping so the SSE stays open.
+            _sse_keepalive_s = 15.0
             while True:
-                item = await out_q.get()
+                try:
+                    item = await asyncio.wait_for(out_q.get(), timeout=_sse_keepalive_s)
+                except asyncio.TimeoutError:
+                    yield _sse(
+                        {
+                            "event": "status",
+                            "data": {"message": "仍在处理中，请稍候…"},
+                        }
+                    )
+                    continue
                 if item is None:
                     break
                 yield item
@@ -682,6 +702,8 @@ async def list_conversation_papers(
                 "raw_path": p.raw_path,
                 "display_name": p.display_name,
                 "structured_confirm_status": effective_structured_status(p),
+                "anthology_split_status": getattr(p, "anthology_split_status", None)
+                or "none",
                 "last_practice_config": p.last_practice_config_json
                 if isinstance(p.last_practice_config_json, dict)
                 else None,
@@ -718,6 +740,12 @@ class StructuredPaperPatchBody(BaseModel):
     parsed_json: dict[str, Any]
 
 
+class AlignmentSaveBody(BaseModel):
+    grade: str = Field(..., min_length=1, max_length=32)
+    subject: str = Field(..., min_length=1, max_length=32)
+    type_counts: dict[str, int] = Field(default_factory=dict)
+
+
 @router.get("/conversations/{conversation_id}/papers/{paper_id}/structured")
 async def get_paper_structured(
     conversation_id: str,
@@ -745,10 +773,10 @@ async def get_paper_structured(
             point_rows = []
     anomalies = list_anomalies(p.parsed_json)
     st_anth = (getattr(p, "anthology_split_status", None) or "none").strip() or "none"
-    if st_anth == "none" and any("重复" in a for a in anomalies):
+    if st_anth == "none" and any("order_index 重复" in a for a in anomalies):
         p.anthology_split_status = "needed"
-        st_anth = "needed"
         await session.commit()
+        st_anth = "needed"
     return {
         "paper_id": p.id,
         "display_name": p.display_name,
@@ -799,6 +827,71 @@ async def patch_paper_structured(
     }
 
 
+@router.post(
+    "/conversations/{conversation_id}/papers/{paper_id}/anthology-split/single-ok"
+)
+async def post_anthology_single_ok(
+    conversation_id: str,
+    paper_id: str,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    conv = await session.get(Conversation, conversation_id)
+    if not conv:
+        raise HTTPException(404, "conversation not found")
+    p = await session.get(ExamPaper, paper_id)
+    if not p or p.conversation_id != conversation_id:
+        raise HTTPException(404, "paper not found")
+    st = (p.anthology_split_status or "none").strip() or "none"
+    if st != "needed":
+        raise HTTPException(400, "仅待分套材料可选择按单套继续。")
+    p.anthology_split_status = "single_ok"
+    await session.commit()
+    return {"ok": True, "anthology_split_status": p.anthology_split_status}
+
+
+@router.post("/conversations/{conversation_id}/papers/{paper_id}/alignment")
+async def post_paper_alignment(
+    conversation_id: str,
+    paper_id: str,
+    body: AlignmentSaveBody,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    """界面选择题式对齐：年级 / 科目 / 题型数量，写入 alignment_json。"""
+    conv = await session.get(Conversation, conversation_id)
+    if not conv:
+        raise HTTPException(404, "conversation not found")
+    p = await session.get(ExamPaper, paper_id)
+    if not p or p.conversation_id != conversation_id:
+        raise HTTPException(404, "paper not found")
+    st = (p.structured_confirm_status or "none").strip() or "none"
+    if st != "confirmed":
+        raise HTTPException(400, "请先在「结构化结果」中确认拆题结果，再保存年级、科目与题型数量。")
+    grade = body.grade.strip()
+    subject = body.subject.strip()
+    if not grade or not subject:
+        raise HTTPException(400, "请选择年级和科目。")
+    if subject not in ALLOWED_SUBJECTS:
+        raise HTTPException(400, f"科目须为{'/'.join(ALLOWED_SUBJECTS)}之一。")
+    try:
+        alignment = build_alignment_json(
+            grade=grade,
+            subject=subject,
+            type_counts=body.type_counts,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if not alignment["type_counts"]:
+        raise HTTPException(400, "请至少填写一种题型的数量。")
+    p.alignment_json = alignment
+    session.add(p)
+    await session.commit()
+    # 对齐后再刷题库科目标签，避免学科列长期为「—」
+    synced = 0
+    if (p.structured_confirm_status or "").strip() == "confirmed" and p.parsed_json:
+        synced = rebuild_question_assets_for_paper_id(paper_id)
+    return {"ok": True, "alignment_json": p.alignment_json, "question_assets_synced": synced}
+
+
 @router.post("/conversations/{conversation_id}/papers/{paper_id}/structured/confirm")
 async def post_confirm_structured(
     conversation_id: str,
@@ -817,8 +910,6 @@ async def post_confirm_structured(
         StructuredPaper.model_validate(p.parsed_json)
     except Exception as e:
         raise HTTPException(400, f"当前结构化数据仍无法通过校验，无法确认：{e!s}") from e
-    from app.services.anthology_ranges import confirm_blocked_message
-
     block = confirm_blocked_message(getattr(p, "anthology_split_status", None))
     if block:
         raise HTTPException(400, block)
@@ -836,26 +927,6 @@ async def post_confirm_structured(
         "structured_confirmed_at": p.structured_confirmed_at.isoformat() if p.structured_confirmed_at else None,
         "question_assets_synced": n_assets,
     }
-
-
-@router.post("/conversations/{conversation_id}/papers/{paper_id}/anthology-split/single-ok")
-async def post_anthology_single_ok(
-    conversation_id: str,
-    paper_id: str,
-    session: Annotated[AsyncSession, Depends(get_session)],
-):
-    conv = await session.get(Conversation, conversation_id)
-    if not conv:
-        raise HTTPException(404, "conversation not found")
-    p = await session.get(ExamPaper, paper_id)
-    if not p or p.conversation_id != conversation_id:
-        raise HTTPException(404, "paper not found")
-    st = (p.anthology_split_status or "none").strip() or "none"
-    if st != "needed":
-        raise HTTPException(400, "仅待分套材料可选择按单套继续。")
-    p.anthology_split_status = "single_ok"
-    await session.commit()
-    return {"ok": True, "anthology_split_status": p.anthology_split_status}
 
 
 @router.post("/conversations/{conversation_id}/papers/{paper_id}/question-assets/rebuild")
@@ -975,6 +1046,9 @@ def _delete_conversation_artifact_sync(conversation_id: str, artifact_id: str) -
             raise FileNotFoundError
         if art.kind not in PDF_KINDS:
             raise FileNotFoundError
+        from app.services.governance_delete import purge_governance_for_artifact
+
+        purge_governance_for_artifact(s, artifact_id)
         delete_stored_pdf(s, art)
         s.commit()
 
@@ -997,6 +1071,19 @@ _RE_INJECTED_FILE_PREVIEW = re.compile(
 _RE_INJECTED_URL_PREVIEW = re.compile(
     r"\n\n【来自 URL，paper_id=[^】]+】\n内容预览：\n[\s\S]*$",
 )
+_RE_PRACTICE_GENERATE_CONFIG = re.compile(
+    r"(?:\n\n)?【练习生成默认配置】\{.*?\}\n?"
+    r"(?:若本回合需要出题[\s\S]*?(?:\n|$))?",
+    re.DOTALL,
+)
+_RE_SYSTEM_CTX = re.compile(r"^【系统上下文】[\s\S]*?\n\n")
+
+# 工作流按钮写入的 agent 指令 → 老师可见短标签（历史脏数据兜底）
+_WORKFLOW_DISPLAY_LABELS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"run_knowledge_analysis|save_alignment_metadata"), "（主流程重试：考点分析）"),
+    (re.compile(r"generate_chunk_practice_pdfs_batch|generate_chunk_practice_pdf"), "（主流程重试：生成练习）"),
+    (re.compile(r"structure_exam_paper"), "（重新结构化：请运行拆题）"),
+)
 
 
 def _strip_injected_previews_from_user_body(s: str) -> str:
@@ -1006,16 +1093,35 @@ def _strip_injected_previews_from_user_body(s: str) -> str:
     return s
 
 
+def user_message_content_for_storage(
+    *,
+    base_msg: str,
+    client_display: str | None = None,
+) -> str:
+    """老师线程气泡落库内容：不含系统上下文与练习配置注入。"""
+    d = (client_display or "").strip()
+    if d:
+        return d
+    return (base_msg or "").strip()
+
+
+def strip_internal_chat_injections(raw: str) -> str:
+    """展示层去掉系统上下文、练习配置块，并把工作流工具指令收成短标签。"""
+    if not raw:
+        return ""
+    s = _RE_SYSTEM_CTX.sub("", raw).strip()
+    s = _strip_injected_previews_from_user_body(s).strip()
+    s = _RE_PRACTICE_GENERATE_CONFIG.sub("", s).strip()
+    for pat, label in _WORKFLOW_DISPLAY_LABELS:
+        if pat.search(s):
+            return label
+    return s
+
+
 def _preview_from_user_content(content: str | None, max_len: int = 80) -> str:
     if not content:
         return ""
-    s = content.strip()
-    prefix = "【系统上下文】"
-    if s.startswith(prefix):
-        idx = s.find("\n\n")
-        if idx != -1:
-            s = s[idx + 2 :].strip()
-    s = _strip_injected_previews_from_user_body(s).strip()
+    s = strip_internal_chat_injections(content).strip()
     if len(s) <= max_len:
         return s
     return s[: max_len - 1] + "…"

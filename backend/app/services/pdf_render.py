@@ -71,9 +71,17 @@ def _latex_inner_to_printable(s: str) -> str:
     return latex_inner_to_printable(s)
 
 
+def _normalize_math_delimiters(text: str) -> str:
+    """将 \\(...\\) / \\[...\\] 归一成 $...$ / $$...$$，供分段与 flatten 共用。"""
+    t = text or ""
+    t = re.sub(r"\\\((.+?)\\\)", r"$\1$", t, flags=re.DOTALL)
+    t = re.sub(r"\\\[(.+?)\\\]", r"$$\1$$", t, flags=re.DOTALL)
+    return t
+
+
 def _normalize_malformed_latex_tokens(text: str) -> str:
     """题干/选项里常夹半拉 LaTeX（美元符不配对或 frac 在 $ 外），先整段修再展开 $...$。"""
-    t = text
+    t = _normalize_math_delimiters(text)
     t = re.sub(r"\^\{\\wedge\}\s*\\circ\b", "°", t)
     t = re.sub(r"\^\wedge\s*\\circ\b", "°", t)
     t = re.sub(r"\^\{\\wedge\}\s*circ\b", "°", t)

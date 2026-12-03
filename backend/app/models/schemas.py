@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Any, Literal, Self, Union
 
 from pydantic import BaseModel, Discriminator, Field, model_validator
@@ -40,7 +41,7 @@ class StructuredPaper(BaseModel):
 class AlignmentMeta(BaseModel):
     grade_min: str = Field(description="初一|初二|...|高三")
     grade_max: str
-    subject: Literal["数学", "物理", "化学", "生物"] | str
+    subject: Literal["数学", "物理", "化学", "生物"]
     type_counts: dict[str, int] = Field(
         default_factory=dict,
         description="如 {'选择题':3,'填空题':2}",
@@ -1248,11 +1249,62 @@ class MultiPaperAnalysisResponse(BaseModel):
 # --- V2.3 题库 / 题单 / 治理 / 组织 ---
 
 
+class BankItemDTO(BaseModel):
+    """题库可用区：仅已通过 governance_item 的列表投影。"""
+
+    id: str
+    kind: str
+    group_id: str
+    stem: str = ""
+    title: str = ""
+    subject_label: str | None = None
+    grade_label: str | None = None
+    source_paper_name: str | None = None
+    qtype: str = ""
+    review_status: str = "approved"
+    preview_text: str = ""
+    download_url: str = ""
+    sibling_ids: list[str] = Field(default_factory=list)
+    question_asset_id: str | None = None
+    created_at: str | None = None
+    group_knowledge_point_key: str | None = None
+    paper_knowledge_point_keys: list[str] = Field(default_factory=list)
+
+
 class QuestionBankListResponse(BaseModel):
-    items: list[QuestionAssetDTO] = Field(default_factory=list)
+    items: list[BankItemDTO] = Field(default_factory=list)
     total: int = 0
     page: int = 1
     page_size: int = 20
+
+
+class RemixSimilarRequest(BaseModel):
+    count: int = Field(3, ge=1, le=10)
+
+
+class RemixExplainerRequest(BaseModel):
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    include_figures: bool = True
+    count: int | None = None
+
+    @model_validator(mode="after")
+    def no_count(self) -> Self:
+        if self.count is not None:
+            raise ValueError("题数由考点个数决定，不能手改")
+        return self
+
+
+class RemixPracticeRequest(BaseModel):
+    count: int = Field(5, ge=1, le=10)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    include_figures: bool = True
+
+
+class RemixJobDTO(BaseModel):
+    job_id: str
+    status: str
+    governance_group_id: str | None = None
+    message: str | None = None
 
 
 class KnowledgePointCanonicalDTO(BaseModel):
@@ -1345,3 +1397,69 @@ class AuditLogEntryDTO(BaseModel):
     resource_id: str = ""
     detail_json: dict[str, Any] = Field(default_factory=dict)
     created_at: str | None = None
+
+
+class GovernanceItemDTO(BaseModel):
+    id: str
+    kind: str
+    status: str
+    preview_text: str = ""
+    download_url: str = ""
+    reject_reason: str | None = None
+    artifact_id: str | None = None
+    question_asset_id: str | None = None
+
+
+class GovernanceGroupListItem(BaseModel):
+    id: str
+    source: str
+    status: str
+    paper_id: str
+    paper_name: str = ""
+    knowledge_point_key: str | None = None
+    kinds_summary: list[str] = Field(default_factory=list)
+    created_at: str | None = None
+
+
+class GovernanceGroupListResponse(BaseModel):
+    items: list[GovernanceGroupListItem] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 20
+
+
+class GovernanceGroupDetail(GovernanceGroupListItem):
+    conversation_id: str
+    generation_id: str
+    config_snapshot: dict[str, Any] = Field(default_factory=dict)
+    reject_reason: str | None = None
+    items: list[GovernanceItemDTO] = Field(default_factory=list)
+
+
+class GovernanceRejectBody(BaseModel):
+    reason: str = ""
+
+
+class EduPolicyItemDTO(BaseModel):
+    source_id: str
+    source_name: str
+    title: str
+    published_at: datetime
+    canonical_url: str
+    exam_shift: str | None = None
+    item_mix: str | None = None
+    tutoring_focus: str | None = None
+    hints_status: str
+
+
+class EduPolicySourceDTO(BaseModel):
+    source_id: str
+    name: str
+    listing_url: str
+
+
+class EduPolicyListResponse(BaseModel):
+    items: list[EduPolicyItemDTO] = Field(default_factory=list)
+    last_success_at: datetime | None = None
+    sources: list[EduPolicySourceDTO] = Field(default_factory=list)
+    source_status: dict[str, str] = Field(default_factory=dict)

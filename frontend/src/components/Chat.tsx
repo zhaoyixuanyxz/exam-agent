@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useStreamJobs, type StreamArtifact } from "../context/StreamJobsContext";
+import {
+  actionsOnAgentRunSettled,
+  shouldFollowServerAgentRun,
+} from "../utils/agentRunFollowUp";
+import { shouldReloadThreadWhileAgentActive } from "../utils/agentRunPoll";
 import { displayUserMessageContent, textForChatDisplay } from "../utils/chatDisplay";
+import { shouldAutoScrollToBottom, shouldScrollOnStreamTick } from "../utils/chatScroll";
+import { AlignmentChoicePanel } from "./AlignmentChoicePanel";
 import { MaterialSelector, type PaperListItem } from "./MaterialSelector";
 import {
   defaultPracticeConfig,
@@ -94,11 +101,16 @@ export function Chat({
   const [splitLabels, setSplitLabels] = useState<string[]>([]);
   const [splitBusy, setSplitBusy] = useState(false);
   const [splitNote, setSplitNote] = useState<string | null>(null);
+  const [uncoveredHint, setUncoveredHint] = useState<string | null>(null);
+  const autoSuggestForRef = useRef<string | null>(null);
   const suggestLoadedForRef = useRef<string | null>(null);
   const [practiceConfig, setPracticeConfig] = useState<PracticeGenerateConfig>(() => ({
     ...defaultPracticeConfig,
   }));
   const bottomRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const lastAutoScrollMsRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const conversationIdRef = useRef(conversationId);
   const lastBootTokenRef = useRef<number>(0);
@@ -167,9 +179,12 @@ export function Chat({
       bootAction.kind === "continue"
         ? "请根据当前材料与主流程进度继续：不要重复已成功的步骤；若结构化未确认请先引导确认；然后按需执行对齐保存、考点分析与练习生成。"
         : "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF（按考点批量、避免遗漏），并遵守界面练习生成配置。";
+    const display =
+      bootAction.kind === "continue" ? "（侧栏：继续主流程）" : "（侧栏：重试练习生成）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append("message", msg);
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     if (targetPaperId) fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
@@ -177,10 +192,7 @@ export function Chat({
       ...b,
       {
         role: "user",
-        text:
-          bootAction.kind === "continue"
-            ? "（侧栏：继续主流程）"
-            : "（侧栏：重试练习生成）",
+        text: display,
       },
     ]);
     startStream(conversationId, fd, {
@@ -208,18 +220,20 @@ export function Chat({
       if (busy || !targetPaperId || !art.knowledge_point_key) return;
       setClientStreamErrorHint(null);
       const kp = String(art.knowledge_point_key);
+      const display = `（产物中心：按考点再生成 · ${kp.slice(0, 10)}…）`;
       const fd = new FormData();
       fd.append("conversation_id", conversationId);
       fd.append(
         "message",
         `请仅针对考点 knowledge_point_key=${kp} 调用 generate_chunk_practice_pdf（若用户还要求多考点再用批量工具），参数须与界面练习生成配置一致。`,
       );
+      fd.append("client_display", display);
       fd.append("source_type", "text");
       fd.append("target_paper_id", targetPaperId);
       fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
       setBubbles((b) => [
         ...b,
-        { role: "user", text: `（产物中心：按考点再生成 · ${kp.slice(0, 10)}…）` },
+        { role: "user", text: display },
       ]);
       startStream(conversationId, fd, {
         onComplete: () => {
@@ -240,6 +254,74 @@ export function Chat({
       targetPaperId,
     ],
   );
+
+  const applySuggestToForm = useCallback(
+    (ranges: number[][], labels: string[], message?: string) => {
+      setUncoveredHint(null);
+      if (ranges.length > 0) {
+        setSplitRanges(ranges.map(([a, b]) => `${a}-${b}`).join(", "));
+        setSplitLabels(labels.length === ranges.length ? labels : []);
+      } else {
+        setSplitRanges("");
+        setSplitLabels([]);
+      }
+      if (message) setSplitNote(message);
+    },
+    [],
+  );
+
+  const runSuggestForPaper = useCallback(
+    async (paperId: string, opts?: { markNeeded?: boolean }) => {
+      setSplitBusy(true);
+      setSplitNote(null);
+      try {
+        if (opts?.markNeeded) {
+          const mk = await fetch(`${API}/api/exam-papers/${paperId}/anthology-split/mark-needed`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ conversation_id: conversationId }),
+          });
+          const mj = await mk.json().catch(() => ({}));
+          if (!mk.ok) {
+            setSplitNote(typeof mj.detail === "string" ? mj.detail : "标记合订本失败");
+            return;
+          }
+        }
+        const sgg = await fetch(`${API}/api/exam-papers/${paperId}/suggest-page-ranges`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation_id: conversationId }),
+        });
+        const body = await sgg.json().catch(() => ({}));
+        if (!sgg.ok) {
+          setSplitNote(typeof body.detail === "string" ? body.detail : "建议页码失败，请手填");
+          applySuggestToForm([], []);
+          return;
+        }
+        applySuggestToForm(
+          (body.ranges as number[][]) || [],
+          (body.labels as string[]) || [],
+          (body.message as string) || undefined,
+        );
+        await loadPapers();
+        setV2Tick((t) => t + 1);
+      } catch {
+        setSplitNote("网络错误，请重试。");
+      } finally {
+        setSplitBusy(false);
+      }
+    },
+    [applySuggestToForm, conversationId, loadPapers],
+  );
+
+  useEffect(() => {
+    const p = papers.find((x) => x.id === targetPaperId);
+    const st = (p?.anthology_split_status || "none").trim() || "none";
+    if (!targetPaperId || st !== "needed" || splitRanges.trim()) return;
+    if (autoSuggestForRef.current === targetPaperId) return;
+    autoSuggestForRef.current = targetPaperId;
+    void runSuggestForPaper(targetPaperId);
+  }, [papers, targetPaperId, splitRanges, runSuggestForPaper]);
 
   const splitTarget = useMemo(() => {
     const pdf = papers.filter((x) => (x.raw_path ?? "").trim().toLowerCase().endsWith(".pdf"));
@@ -291,6 +373,16 @@ export function Chat({
   }, [splitTarget, papers, splitRanges, fetchSuggestPrefill]);
 
   useEffect(() => {
+    if (!shouldAutoScrollToBottom(nearBottomRef.current)) return;
+    const now = Date.now();
+    // 流式 token 期间禁止每次 smooth 滚底（动画叠层会卡死 Chrome）。
+    if (streaming) {
+      if (!shouldScrollOnStreamTick(now, lastAutoScrollMsRef.current, 400)) return;
+      lastAutoScrollMsRef.current = now;
+      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      return;
+    }
+    lastAutoScrollMsRef.current = now;
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [bubbles, streaming, statusHint]);
 
@@ -357,7 +449,11 @@ export function Chat({
     };
   }, [conversationId, streamRefreshNonce, loadThread]);
 
-  /** 刷新后 SSE 已断但服务端仍在生成时，轮询消息与附件直至后台任务结束。 */
+  /**
+   * SSE 被隧道/代理掐断后，服务端 Agent 常仍在跑。
+   * 本地 busy 结束后若 agent-run-active 仍为 true，继续跟跑；
+   * settle 时必须 bump 结构化面板（与 startStream onComplete 对齐）。
+   */
   useEffect(() => {
     const cid = conversationId;
     let cancelled = false;
@@ -366,10 +462,13 @@ export function Chat({
 
     void (async () => {
       try {
+        // 本地流仍占线时由 onComplete 负责；断流后 busy=false 再检查服务端。
+        if (busy) return;
         const st = await fetch(`${API}/api/conversations/${cid}/agent-run-active`);
         if (!st.ok || stale()) return;
         const j = (await st.json()) as { active?: boolean };
-        if (!j.active) return;
+        if (!shouldFollowServerAgentRun(!!j.active)) return;
+        // 进入跟跑时拉一次；active 轮询只探活，避免反复 reloadThread 卡顿/强制滚底。
         await loadThread(cid, stale);
         interval = setInterval(() => {
           void (async () => {
@@ -379,13 +478,20 @@ export function Chat({
               const j2 = (await st2.json()) as { active?: boolean };
               if (stale()) return;
               if (j2.active) {
-                await loadThread(cid, stale);
-              } else {
-                if (interval) clearInterval(interval);
-                interval = undefined;
-                await loadThread(cid, stale);
-                onConversationActivity?.();
+                if (shouldReloadThreadWhileAgentActive()) {
+                  await loadThread(cid, stale);
+                }
+                return;
               }
+              if (interval) clearInterval(interval);
+              interval = undefined;
+              const actions = actionsOnAgentRunSettled();
+              if (actions.reloadThread) await loadThread(cid, stale);
+              if (stale()) return;
+              if (actions.reloadPapers) await loadPapers();
+              if (stale()) return;
+              if (actions.bumpStructuredPanel) setV2Tick((t) => t + 1);
+              if (actions.notifyConversationActivity) onConversationActivity?.();
             } catch {
               /* ignore */
             }
@@ -400,18 +506,20 @@ export function Chat({
       cancelled = true;
       if (interval) clearInterval(interval);
     };
-  }, [conversationId, loadThread, onConversationActivity]);
+  }, [busy, conversationId, loadPapers, loadThread, onConversationActivity, streamRefreshNonce]);
 
   const handleRestructure = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（重新结构化：请运行拆题）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append("message", "请仅对当前目标试卷调用 structure_exam_paper 工具完成拆题，不要跳过。");
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（重新结构化：请运行拆题）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -425,16 +533,18 @@ export function Chat({
   const handleRetryAnalyze = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（主流程重试：考点分析）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append(
       "message",
       "请对当前目标材料：若尚未完成 save_alignment_metadata，请先向用户确认并保存年级、科目与题型数量；在结构化结果已确认的前提下，调用 run_knowledge_analysis 完成考点分析。",
     );
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（主流程重试：考点分析）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -448,16 +558,18 @@ export function Chat({
   const handleRetryGenerate = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（主流程重试：生成练习）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append(
       "message",
       "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF 与答案（按考点批量、避免遗漏）。",
     );
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（主流程重试：生成练习）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -533,6 +645,7 @@ export function Chat({
         : url.trim()
           ? `🔗 ${url}`
           : "请开始分析");
+    fd.append("client_display", userLine);
     setBubbles((b) => [...b, { role: "user", text: userLine }]);
     setInput("");
     setFiles([]);
@@ -610,6 +723,13 @@ export function Chat({
           onRestructure={handleRestructure}
           busy={busy}
         />
+        <AlignmentChoicePanel
+          conversationId={conversationId}
+          paperId={targetPaperId}
+          refreshKey={v2Tick}
+          busy={busy}
+          onSaved={() => setV2Tick((t) => t + 1)}
+        />
         <PracticeGenerateConfigPanel
           value={practiceConfig}
           onChange={setPracticeConfig}
@@ -617,7 +737,15 @@ export function Chat({
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner">
+      <div
+        ref={chatScrollRef}
+        className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+        onScroll={() => {
+          const el = chatScrollRef.current;
+          if (!el) return;
+          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
         {bubbles.length === 0 && !streaming && !statusHint && (
           <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
             <p className="mb-2 text-3xl">🎯</p>
@@ -672,10 +800,15 @@ export function Chat({
         <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
           <div className="font-medium text-slate-800">
             按页拆分 PDF（目标材料 id：{splitTarget.id.slice(0, 8)}…）
+            {(splitTarget.anthology_split_status || "none") !== "none" ? (
+              <span className="ml-2 font-normal text-amber-800">
+                · 合订状态 {splitTarget.anthology_split_status}
+              </span>
+            ) : null}
           </div>
           <p className="mt-1">
             用逗号分隔多个区间，如 <span className="rounded bg-white px-1 font-mono">1-3, 5-7</span>
-            （从 1 起算，闭区间）。拆分后生成新材料；请在左侧选择某一「套卷」再拆题与出考点说明。
+            （从 1 起算，闭区间）。合订本请先点「这是合订本」预填建议页码后再改、再拆分。
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
@@ -742,11 +875,58 @@ export function Chat({
             )}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={splitBusy || (splitTarget.anthology_split_status || "") === "done"}
+              className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-1 text-violet-950 hover:bg-violet-100 disabled:opacity-50"
+              onClick={() => void runSuggestForPaper(splitTarget.id, { markNeeded: true })}
+            >
+              这是合订本
+            </button>
+            {(splitTarget.anthology_split_status || "") === "needed" ? (
+              <button
+                type="button"
+                disabled={splitBusy}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                onClick={() =>
+                  void (async () => {
+                    setSplitBusy(true);
+                    setSplitNote(null);
+                    try {
+                      const res = await fetch(
+                        `${API}/api/conversations/${conversationId}/papers/${splitTarget.id}/anthology-split/single-ok`,
+                        { method: "POST" },
+                      );
+                      const j = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        setSplitNote(typeof j.detail === "string" ? j.detail : "按单套继续失败");
+                        return;
+                      }
+                      setSplitNote("已按单套继续，可确认结构化。");
+                      await loadPapers();
+                      setV2Tick((t) => t + 1);
+                      onConversationActivity?.();
+                    } catch {
+                      setSplitNote("网络错误，请重试。");
+                    } finally {
+                      setSplitBusy(false);
+                    }
+                  })()
+                }
+              >
+                按单套继续
+              </button>
+            ) : null}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <input
               className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono"
               placeholder="例：1-4, 5-10"
               value={splitRanges}
-              onChange={(e) => setSplitRanges(e.target.value)}
+              onChange={(e) => {
+                setSplitRanges(e.target.value);
+                setSplitLabels([]);
+              }}
               disabled={splitBusy}
             />
             <button
@@ -755,6 +935,7 @@ export function Chat({
               className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-1 text-sky-900 hover:bg-sky-100 disabled:opacity-50"
               onClick={() => void (async () => {
                 setSplitNote(null);
+                setUncoveredHint(null);
                 const ranges = parsePageRanges(splitRanges);
                 if (!ranges) {
                   setSplitNote("页码格式不对，请使用 起始-结束，多个用逗号分隔。");
@@ -762,18 +943,23 @@ export function Chat({
                 }
                 setSplitBusy(true);
                 try {
+                  const payload: {
+                    conversation_id: string;
+                    ranges: number[][];
+                    labels?: string[];
+                  } = {
+                    conversation_id: conversationId,
+                    ranges,
+                  };
+                  if (splitLabels.length === ranges.length && splitLabels.length > 0) {
+                    payload.labels = splitLabels;
+                  }
                   const res = await fetch(
                     `${API}/api/exam-papers/${splitTarget.id}/split-by-pages`,
                     {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        conversation_id: conversationId,
-                        ranges,
-                        ...(splitLabels.length === ranges.length
-                          ? { labels: splitLabels }
-                          : {}),
-                      }),
+                      body: JSON.stringify(payload),
                     },
                   );
                   const j = await res.json().catch(() => ({}));
@@ -795,18 +981,24 @@ export function Chat({
                     return;
                   }
                   const ids = (j.new_papers || []) as { id: string; label?: string }[];
+                  const first = ids[0];
                   const idLine = ids.map((x) => `${x.label ?? "新材料"}: ${x.id.slice(0, 8)}…`).join("；");
-                  const hint =
-                    typeof j.uncovered_pages_hint === "string" && j.uncovered_pages_hint
-                      ? ` ${j.uncovered_pages_hint}`
-                      : "";
+                  const hint = String((j.uncovered_pages_hint as string) || "").trim();
+                  const firstLabel = (first?.label || "").trim() || "第一套";
                   setSplitNote(
-                    `${j.message || "拆分完成。"}${hint} 新材料：${idLine || "（见响应）"}`,
+                    first
+                      ? `拆分完成。已选第一套（${firstLabel}），请拆题并确认后出考点说明。新材料：${idLine}`
+                      : `${j.message || "拆分完成。"} 新材料：${idLine || "（见响应）"}`,
                   );
+                  setUncoveredHint(hint || null);
                   setSplitRanges("");
                   setSplitLabels([]);
+                  autoSuggestForRef.current = null;
                   suggestLoadedForRef.current = null;
                   await loadPapers();
+                  if (first?.id) {
+                    setTargetPaperId(first.id);
+                  }
                   onConversationActivity?.();
                 } catch {
                   setSplitNote("网络错误，请重试。");
@@ -818,7 +1010,18 @@ export function Chat({
               {splitBusy ? "拆分中…" : "拆分"}
             </button>
           </div>
-          {splitNote && <p className="mt-2 whitespace-pre-wrap text-emerald-900">{splitNote}</p>}
+          {splitNote && (
+            <p
+              className={`mt-2 whitespace-pre-wrap ${
+                splitNote.includes("请按套") ? "text-amber-900" : "text-emerald-900"
+              }`}
+            >
+              {splitNote}
+            </p>
+          )}
+          {uncoveredHint && (
+            <p className="mt-1 whitespace-pre-wrap text-amber-900">{uncoveredHint}</p>
+          )}
         </div>
       )}
 

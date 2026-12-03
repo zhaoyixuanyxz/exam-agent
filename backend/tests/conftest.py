@@ -11,3 +11,5 @@ _session_db_dir.mkdir(parents=True, exist_ok=True)
 _fd, _tmp_db = tempfile.mkstemp(suffix=".db", dir=_session_db_dir)
 os.close(_fd)
 os.environ["EXAM_AGENT_TEST_DB_PATH"] = Path(_tmp_db).resolve().as_posix()
+
+(Path(__file__).resolve().parent / ".pytest_tmp").mkdir(exist_ok=True)

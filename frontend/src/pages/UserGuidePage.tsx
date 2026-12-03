@@ -32,7 +32,7 @@ export function UserGuidePage() {
 
         <section className={card} aria-labelledby="ug-section-1">
           <h3 id="ug-section-1" className={h3}>
-            1. 顶栏五个 Tab 一句话
+            1. 顶栏 Tab 一句话
           </h3>
           <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full min-w-[480px] border-collapse text-left text-xs">
@@ -71,7 +71,7 @@ export function UserGuidePage() {
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-600">
-                    <Em>成品货架</Em>：在系统里<Em>搜已经落库的题目</Em>，像逛题库，方便找题。
+                    <Em>成品货架</Em>：在系统里<Em>搜已经落库的题目</Em>（学科仅数理化生），像逛题库，方便找题。
                   </td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
@@ -86,12 +86,12 @@ export function UserGuidePage() {
                 </tr>
                 <tr className="bg-white">
                   <td className="px-3 py-2">
-                    <Link to="/org" className={link}>
-                      组织
+                    <Link to="/guide" className={link}>
+                      操作指南
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-600">
-                    <Em>用户与留痕</Em>（偏管理）：<Em>换用户身份、看谁改了什么</Em>（审计），日常备课可以很少进来。
+                    <Em>说明书</Em>：本页内容，讲清先干什么、后干什么。
                   </td>
                 </tr>
               </tbody>
@@ -164,18 +164,6 @@ export function UserGuidePage() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <h4 className={h4Step}>第 5 步：管身份（少用人少进）→「组织」Tab</h4>
-            <ol className="ml-4 list-decimal space-y-1.5 marker:text-slate-400">
-              <li>
-                需要<Em>换测试账号 / 多用户</Em>时，可在这里改 <Em>X-User-Id</Em>（以界面说明为准）并<Em>应用</Em>。
-              </li>
-              <li>管理员可查看<Em>审计</Em>类信息，确认敏感操作有记录。</li>
-            </ol>
-            <div className={tipsBox}>
-              <span className="font-medium text-violet-800/90">大白话</span>：普通老师日常<Em>可忽略</Em>；排查问题、验收时再进来。
-            </div>
-          </div>
         </section>
 
         <section className={card} aria-labelledby="ug-section-3">
@@ -263,7 +251,7 @@ export function UserGuidePage() {
           </p>
         </section>
 
-        <p className="px-1 text-center text-xs text-slate-500">文档版本：与 V2.3 产品化（题库 / 多卷 / 治理 / 组织）配套；若界面文案变更，以实际界面为准。</p>
+        <p className="px-1 text-center text-xs text-slate-500">文档版本：与 V2.3 产品化（工作台 / 题库 / 多卷 / 治理）配套；面向老师备课，以实际界面为准。</p>
       </div>
     </div>
   );

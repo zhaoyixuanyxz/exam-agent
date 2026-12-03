@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-import pymupdf
+import fitz
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,15 +58,22 @@ async def suggest_page_ranges(
     if path.suffix.lower() != ".pdf" or not path.is_file():
         raise HTTPException(400, "仅支持已上传且存在的 PDF 文件")
     try:
-        doc = pymupdf.open(path.as_posix())
+        doc = fitz.open(path.as_posix())
         try:
-            texts = [(doc.load_page(i).get_text("text") or "") for i in range(doc.page_count)]
+            texts = [
+                (doc.load_page(i).get_text("text") or "") for i in range(doc.page_count)
+            ]
         finally:
             doc.close()
     except Exception as e:
         raise HTTPException(400, f"无法读取 PDF：{e!s}") from e
     ranges, labels, message = suggest_ranges_from_page_texts(texts)
-    return {"ranges": ranges, "labels": labels, "message": message, "page_count": len(texts)}
+    return {
+        "ranges": ranges,
+        "labels": labels,
+        "message": message,
+        "page_count": len(texts),
+    }
 
 
 @router.post("/exam-papers/{paper_id}/split-by-pages")
@@ -91,8 +98,8 @@ async def split_exam_paper_by_pages(
     except Exception as e:
         raise HTTPException(400, f"无法读取 PDF：{e!s}") from e
 
-    covered: set[int] = set()
     new_papers: list[dict] = []
+    covered: set[int] = set()
     for idx, pair in enumerate(body.ranges):
         if len(pair) != 2:
             raise HTTPException(400, "每个 range 须为 [起始页, 结束页] 两个整数")
@@ -138,15 +145,17 @@ async def split_exam_paper_by_pages(
             }
         )
 
+    # 仅合订待分套切开后标记父材料 done；普通按页拆分不得永久挡确认
+    if (getattr(p, "anthology_split_status", None) or "none").strip() == "needed":
+        p.anthology_split_status = "done"
     missing = [i for i in range(1, total + 1) if i not in covered]
     hint = ""
     if missing:
-        if len(missing) <= 8:
-            hint = f"有页未纳入任何套（将排除）：{missing}"
+        if len(missing) <= 5:
+            pages_s = "、".join(str(i) for i in missing)
         else:
-            hint = f"有页未纳入任何套（将排除）：{missing[0]}… 共 {len(missing)} 页"
-
-    p.anthology_split_status = "done"
+            pages_s = "、".join(str(i) for i in missing[:5]) + "…"
+        hint = f"有页未纳入任何套（将排除）：{pages_s}"
     await session.commit()
     return {
         "new_papers": new_papers,

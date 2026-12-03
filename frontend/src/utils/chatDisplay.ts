@@ -266,11 +266,39 @@ function stripInjectedMaterialPreviewBlocks(s: string): string {
   return out;
 }
 
+/** 与 chat.py strip_internal_chat_injections 对齐：练习配置块不进老师气泡。 */
+function stripPracticeGenerateConfigBlock(s: string): string {
+  return s
+    .replace(
+      /(?:\n\n)?【练习生成默认配置】\{[\s\S]*?\}\n?(?:若本回合需要出题[\s\S]*?(?:\n|$))?/gu,
+      "",
+    )
+    .trim();
+}
+
+const WORKFLOW_DISPLAY_LABELS: Array<{ re: RegExp; label: string }> = [
+  { re: /run_knowledge_analysis|save_alignment_metadata/, label: "（主流程重试：考点分析）" },
+  {
+    re: /generate_chunk_practice_pdfs_batch|generate_chunk_practice_pdf/,
+    label: "（主流程重试：生成练习）",
+  },
+  { re: /structure_exam_paper/, label: "（重新结构化：请运行拆题）" },
+];
+
+function mapWorkflowInstructionToLabel(s: string): string {
+  for (const { re, label } of WORKFLOW_DISPLAY_LABELS) {
+    if (re.test(s)) return label;
+  }
+  return s;
+}
+
 /** 历史消息：去掉落库时的系统前缀，避免把 thread/paper 上下文展示给用户。 */
 export function displayUserMessageContent(raw: string, maxLen = 4000): string {
   if (!raw) return "";
   let s = raw.replace(/^【系统上下文】[\s\S]*?\n\n/u, "").trim();
   s = stripInjectedMaterialPreviewBlocks(s).trim();
+  s = stripPracticeGenerateConfigBlock(s);
+  s = mapWorkflowInstructionToLabel(s);
   if (s.length > maxLen) {
     return `${s.slice(0, maxLen - 1)}…`;
   }
@@ -291,7 +319,9 @@ function appendHintIfStripped(original: string, cleaned: string): string {
 export function textForChatDisplay(raw: string): string {
   if (!raw) return "";
   const original = raw;
-  let s = removeCompleteJsonFences(raw);
+  let s = stripPracticeGenerateConfigBlock(raw);
+  s = s.replace(/^【系统上下文】[\s\S]*?\n\n/u, "").trim();
+  s = removeCompleteJsonFences(s);
   s = removeFencedPracticeBlocks(s);
   s = truncateUnclosedJsonFence(s);
   s = truncateUnclosedGenericPracticeFence(s);

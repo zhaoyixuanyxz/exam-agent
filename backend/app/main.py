@@ -1,5 +1,8 @@
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -9,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.agent.graph import setup_checkpoint, shutdown_checkpoint
 from app.api.chat import router as chat_router
+from app.api.edu_policy import router as edu_policy_router
+from app.api.governance import router as governance_router
 from app.api.exam_papers import router as exam_papers_router
 from app.api.knowledge_v23 import router as knowledge_v23_router
 from app.api.multi_paper import router as multi_paper_router
@@ -17,6 +22,29 @@ from app.api.question_bank_v23 import router as question_bank_v23_router
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
+from app.services.edu_policy_refresh import refresh_edu_policy
+from app.services.edu_policy_schedule import next_monthly_run
+
+logger = logging.getLogger(__name__)
+
+
+async def _edu_policy_monthly_loop() -> None:
+    while True:
+        if not settings.edu_policy_refresh_enabled:
+            await asyncio.sleep(3600)
+            continue
+        now = datetime.now().astimezone()
+        target = next_monthly_run(now)
+        delay = (target - now).total_seconds()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        if not settings.edu_policy_refresh_enabled:
+            continue
+        try:
+            await asyncio.to_thread(refresh_edu_policy)
+            logger.info("edu-policy monthly refresh completed")
+        except Exception:
+            logger.exception("edu-policy monthly refresh failed")
 
 
 @asynccontextmanager
@@ -27,6 +55,7 @@ async def lifespan(app: FastAPI):
     settings.export_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     await setup_checkpoint()
+    asyncio.create_task(_edu_policy_monthly_loop())
     yield
     await shutdown_checkpoint()
 
@@ -51,6 +80,8 @@ app.include_router(question_bank_v23_router)
 app.include_router(knowledge_v23_router)
 app.include_router(paper_sets_v23_router)
 app.include_router(users_v23_router)
+app.include_router(governance_router)
+app.include_router(edu_policy_router)
 app.mount(
     "/export-files",
     StaticFiles(directory=settings.export_dir.as_posix()),

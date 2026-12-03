@@ -86,6 +86,63 @@ class Artifact(Base):
     paper: Mapped["ExamPaper"] = relationship(back_populates="artifacts")
 
 
+class GovernanceGroup(Base):
+    __tablename__ = "governance_groups"
+    __table_args__ = (
+        UniqueConstraint("source", "generation_id", name="uq_gov_group_source_generation"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    source: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending_review", index=True)
+    conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("conversations.id"), index=True)
+    paper_id: Mapped[str] = mapped_column(String(36), ForeignKey("exam_papers.id"), index=True)
+    knowledge_point_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    generation_id: Mapped[str] = mapped_column(String(128), index=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config_snapshot_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    items: Mapped[list["GovernanceItem"]] = relationship(back_populates="group")
+
+
+class GovernanceItem(Base):
+    __tablename__ = "governance_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("governance_groups.id"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending_review", index=True)
+    artifact_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("artifacts.id"), nullable=True, index=True
+    )
+    question_asset_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("question_assets.id"), nullable=True, index=True
+    )
+    preview_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    group: Mapped["GovernanceGroup"] = relationship(back_populates="items")
+
+
+class RemixJob(Base):
+    __tablename__ = "remix_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    source_item_id: Mapped[str] = mapped_column(String(36), index=True)
+    remix_kind: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), default="running", index=True)
+    governance_group_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class AppUser(Base):
     """V2.3：组织与权限基础（单用户部署时插入默认用户）。"""
 
@@ -240,3 +297,28 @@ class AuditLog(Base):
     resource_id: Mapped[str] = mapped_column(String(64), default="")
     detail_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EduPolicyItem(Base):
+    __tablename__ = "edu_policy_items"
+    __table_args__ = (UniqueConstraint("canonical_url", name="uq_edu_policy_url"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    source_id: Mapped[str] = mapped_column(String(32), index=True)
+    title: Mapped[str] = mapped_column(String(512))
+    published_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    canonical_url: Mapped[str] = mapped_column(String(1024), index=True)
+    exam_shift: Mapped[str | None] = mapped_column(Text, nullable=True)
+    item_mix: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tutoring_focus: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hints_status: Mapped[str] = mapped_column(String(16), default="unread")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    title_hash: Mapped[str] = mapped_column(String(64), default="")
+
+
+class EduPolicyRefreshState(Base):
+    __tablename__ = "edu_policy_refresh_state"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # "global"
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source_status_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)

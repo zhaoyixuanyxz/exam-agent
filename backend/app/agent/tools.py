@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -20,6 +21,7 @@ from app.models.schemas import (
     PracticeSet,
     StructuredPaper,
 )
+from app.services.anthology_ranges import refuse_if_anthology_parent_done
 from app.services.export_markdown import build_knowledge_markdown
 from app.services.knowledge_fill import (
     UNREADABLE_PAGE,
@@ -58,6 +60,8 @@ from app.services.practice_formula_diagnostics import (
     write_formula_render_records_json,
 )
 from app.services.practice_paper_figures import collect_order_index_to_image_paths
+from app.services.governance_intake import record_chat_generation
+from app.services.governance_kinds import KIND_KNOWLEDGE, KIND_PRACTICE_A, KIND_PRACTICE_Q
 from app.services.storage import export_dir_for_conversation
 
 _KNOWLEDGE_PDF_TIMEOUT_MARKERS = (
@@ -94,28 +98,114 @@ def _knowledge_pdf_already_stored(artifacts: list[Artifact] | None) -> bool:
     )
 
 
-def _replace_knowledge_pdf_artifact(
-    session: Session, paper: ExamPaper, pdf_path: Path
-) -> None:
-    existing = [a for a in (paper.artifacts or []) if a.kind == "knowledge_pdf"]
-    primary = existing[0] if existing else None
-    if primary is not None:
-        primary.path = pdf_path.as_posix()
-        primary.display_name = "考点说明"
-        primary.source_tool = "run_knowledge_analysis"
-        session.add(primary)
-        for extra in existing[1:]:
-            session.delete(extra)
-        return
-    session.add(
-        Artifact(
-            paper_id=paper.id,
-            kind="knowledge_pdf",
-            display_name="考点说明",
-            path=pdf_path.as_posix(),
-            source_tool="run_knowledge_analysis",
-        )
+def _generation_path_suffix(generation_id: str) -> str:
+    return generation_id.replace("-", "")[:8]
+
+
+def _add_knowledge_pdf_artifact(
+    session: Session,
+    paper: ExamPaper,
+    pdf_path: Path,
+    *,
+    config_snapshot_json: dict | None = None,
+) -> Artifact:
+    art = Artifact(
+        paper_id=paper.id,
+        kind="knowledge_pdf",
+        display_name="考点说明",
+        path=pdf_path.as_posix(),
+        source_tool="run_knowledge_analysis",
+        config_snapshot_json=config_snapshot_json,
     )
+    session.add(art)
+    return art
+
+
+def commit_knowledge_artifact(
+    session: Session,
+    *,
+    paper: ExamPaper,
+    pdf_path: Path,
+    generation_id: str | None = None,
+) -> str | None:
+    """Knowledge PDF on disk → artifact + governance intake; missing file → no-op."""
+    if not pdf_path.is_file():
+        return None
+    gid = (generation_id or "").strip() or str(uuid.uuid4())
+    snap = {"generation_id": gid}
+    art = _add_knowledge_pdf_artifact(session, paper, pdf_path, config_snapshot_json=snap)
+    session.flush()
+    record_chat_generation(
+        session,
+        paper=paper,
+        generation_id=gid,
+        artifacts=[art],
+        intended_kinds=(KIND_KNOWLEDGE,),
+        knowledge_point_key=None,
+        snapshot=snap,
+    )
+    return gid
+
+
+def commit_practice_artifacts(
+    session: Session,
+    *,
+    paper: ExamPaper,
+    knowledge_point_key: str | None,
+    question_path: Path,
+    answer_path: Path | None,
+    output_mode: str,
+    display_q: str,
+    display_a: str,
+    source_tool: str,
+    snapshot: dict | None,
+    generation_id: str | None = None,
+) -> str:
+    """Persist practice PDF paths as artifacts and enqueue governance intake."""
+    if not question_path.is_file():
+        raise ValueError("question PDF missing")
+    kp = (knowledge_point_key or "").strip() or None
+    gid = (generation_id or "").strip() or str(uuid.uuid4())
+    snap = dict(snapshot or {})
+    snap["generation_id"] = gid
+    om = (output_mode or "").strip() or "questions_and_answers"
+    arts: list[Artifact] = []
+    q_art = Artifact(
+        paper_id=paper.id,
+        kind="pdf_question",
+        path=question_path.as_posix(),
+        knowledge_point_key=kp,
+        display_name=display_q,
+        source_tool=source_tool,
+        output_mode=om,
+        config_snapshot_json=snap,
+    )
+    session.add(q_art)
+    arts.append(q_art)
+    if om == "questions_and_answers" and answer_path is not None and answer_path.is_file():
+        a_art = Artifact(
+            paper_id=paper.id,
+            kind="pdf_answer",
+            path=answer_path.as_posix(),
+            knowledge_point_key=kp,
+            display_name=display_a,
+            source_tool=source_tool,
+            output_mode=om,
+            config_snapshot_json=snap,
+        )
+        session.add(a_art)
+        arts.append(a_art)
+    session.flush()
+    record_chat_generation(
+        session,
+        paper=paper,
+        generation_id=gid,
+        artifacts=arts,
+        intended_kinds=(KIND_PRACTICE_Q, KIND_PRACTICE_A),
+        knowledge_point_key=kp,
+        snapshot=snap,
+    )
+    return gid
 
 
 def _normalize_kp_query(raw: str) -> str:
@@ -343,8 +433,26 @@ def store_drafted_practice(
     """渲染练习 PDF 并写入 Artifact；成功返回 None，失败返回错误文案。"""
     out_dir = export_dir_for_conversation(paper.conversation_id)
     safe = "".join(c if c.isalnum() or c in "_-" else "_" for c in kp.key)[:80]
-    q_path = out_dir / f"practice_{safe}.pdf"
-    a_path = out_dir / f"practice_{safe}_answers.pdf"
+    base_snap_pre: dict = {
+        "question_count": n,
+        "use_original_figures": use_original_figures,
+        "include_figures": include_figures,
+        "difficulty": diff,
+        "question_types": allowed,
+        "output_mode": om,
+        "knowledge_point_key": kp.key,
+        "knowledge_point_name": kp.name,
+        "subject": subject,
+        "grade_min": align.get("grade_min"),
+        "grade_max": align.get("grade_max"),
+    }
+    if config_extra:
+        base_snap_pre = {**base_snap_pre, **config_extra}
+    gid = (base_snap_pre.get("generation_id") or "").strip() or str(uuid.uuid4())
+    base_snap_pre["generation_id"] = gid
+    gid8 = _generation_path_suffix(gid)
+    q_path = out_dir / f"practice_{safe}_{gid8}.pdf"
+    a_path = out_dir / f"practice_{safe}_{gid8}_answers.pdf"
     # Always rewrite both halves of a Q+A pair from the same PracticeSet so
     # a deleted answer (or question) cannot be paired with a leftover mismatch.
     skip_q = False
@@ -405,42 +513,22 @@ def store_drafted_practice(
         if timeout:
             return timeout
         return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
-    paper_id = paper.id
     q_disp = f"{subject} · {kp.name} · 练习卷"
     a_disp = f"{subject} · {kp.name} · 参考答案"
-    base_snap = {
-        "question_count": n,
-        "use_original_figures": use_original_figures,
-        "include_figures": include_figures,
-        "difficulty": diff,
-        "question_types": allowed,
-        "output_mode": om,
-        "knowledge_point_key": kp.key,
-        "knowledge_point_name": kp.name,
-        "subject": subject,
-        "grade_min": align.get("grade_min"),
-        "grade_max": align.get("grade_max"),
-    }
-    if config_extra:
-        base_snap = {**base_snap, **config_extra}
-    rows: list[tuple[str, Path, str]] = []
-    if not skip_q:
-        rows.append(("pdf_question", q_path, q_disp))
-    if om == "questions_and_answers" and not skip_a:
-        rows.append(("pdf_answer", a_path, a_disp))
-    for kind, path, disp in rows:
-        session.add(
-            Artifact(
-                paper_id=paper_id,
-                kind=kind,
-                path=path.as_posix(),
-                knowledge_point_key=kp.key,
-                display_name=disp,
-                source_tool=source_tool,
-                output_mode=om,
-                config_snapshot_json=base_snap,
-            )
-        )
+    base_snap = base_snap_pre
+    commit_practice_artifacts(
+        session,
+        paper=paper,
+        knowledge_point_key=kp.key,
+        question_path=q_path,
+        answer_path=a_path if om == "questions_and_answers" and not skip_a else None,
+        output_mode=om,
+        display_q=q_disp,
+        display_a=a_disp,
+        source_tool=source_tool,
+        snapshot=base_snap,
+        generation_id=gid,
+    )
     session.commit()
     return None
 
@@ -566,11 +654,27 @@ def save_alignment_metadata(
             counts = json.loads(type_counts_json)
         except json.JSONDecodeError:
             return "错误：题型数量格式不对，请重试。"
+        from app.services.alignment_save import (
+            ALLOWED_SUBJECTS,
+            build_alignment_json,
+            normalize_type_counts,
+        )
+
+        g = (grade_min or grade_max or "").strip() or (grade_max or "").strip()
+        try:
+            built = build_alignment_json(
+                grade=g or str(grade_min),
+                subject=subject,
+                type_counts=counts if isinstance(counts, dict) else {},
+            )
+        except ValueError:
+            return f"错误：科目须为{'/'.join(ALLOWED_SUBJECTS)}之一。"
+        # 工具仍接受区间两端；界面选择题通常两端相同。
         p.alignment_json = {
-            "grade_min": grade_min,
-            "grade_max": grade_max,
-            "subject": subject,
-            "type_counts": counts,
+            **built,
+            "grade_min": str(grade_min).strip(),
+            "grade_max": str(grade_max).strip(),
+            "type_counts": normalize_type_counts(counts if isinstance(counts, dict) else {}),
         }
         session.add(p)
         session.commit()
@@ -582,7 +686,14 @@ def run_knowledge_analysis(paper_id: str) -> str:
     """结合结构化试卷与对齐标签，生成考点归类与 Markdown 文件路径。"""
     with sync_session() as session:
         p = _get_paper(session, paper_id)
-        if not p or not p.parsed_json:
+        if not p:
+            return "请先 structure_exam_paper。"
+        blocked = refuse_if_anthology_parent_done(
+            getattr(p, "anthology_split_status", None)
+        )
+        if blocked:
+            return blocked
+        if not p.parsed_json:
             return "请先 structure_exam_paper。"
         st = (p.structured_confirm_status or "none").strip() or "none"
         if st != "confirmed":
@@ -656,7 +767,9 @@ def run_knowledge_analysis(paper_id: str) -> str:
         p.knowledge_explanation_hidden = False
         session.commit()
         already_stored = _knowledge_pdf_already_stored(p.artifacts)
-        pdf_path = md_path.with_name(f"考点说明_{p.id}.pdf")
+        knowledge_gen_id = str(uuid.uuid4())
+        gid8 = _generation_path_suffix(knowledge_gen_id)
+        pdf_path = md_path.with_name(f"考点说明_{p.id}_{gid8}.pdf")
 
         def write_pdf() -> None:
             try:
@@ -683,7 +796,9 @@ def run_knowledge_analysis(paper_id: str) -> str:
             _unlink_partial_knowledge_pdf(pdf_path)
             return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
         if outcome == "stored":
-            _replace_knowledge_pdf_artifact(session, p, pdf_path)
+            commit_knowledge_artifact(
+                session, paper=p, pdf_path=pdf_path, generation_id=knowledge_gen_id
+            )
             session.commit()
         return "成功：考点分析完成，说明文档已生成。"
 
@@ -708,7 +823,14 @@ def generate_chunk_practice_pdf(
     output_mode：questions_and_answers（题目+答案）或 questions_only（仅题目）。"""
     with sync_session() as session:
         p = _get_paper(session, paper_id)
-        if not p or not p.knowledge_analysis_json:
+        if not p:
+            return "请先完成考点分析。"
+        blocked = refuse_if_anthology_parent_done(
+            getattr(p, "anthology_split_status", None)
+        )
+        if blocked:
+            return blocked
+        if not p.knowledge_analysis_json:
             return "请先完成考点分析。"
         ka = KnowledgeAnalysisResult.model_validate(p.knowledge_analysis_json)
         kp = _resolve_knowledge_point(ka, knowledge_point_key)
@@ -747,7 +869,14 @@ def generate_chunk_practice_pdfs_batch(
     cap = max(1, int(settings.practice_batch_max_knowledge_points))
     with sync_session() as session:
         p = _get_paper(session, paper_id)
-        if not p or not p.knowledge_analysis_json:
+        if not p:
+            return "请先完成考点分析。"
+        blocked = refuse_if_anthology_parent_done(
+            getattr(p, "anthology_split_status", None)
+        )
+        if blocked:
+            return blocked
+        if not p.knowledge_analysis_json:
             return "请先完成考点分析。"
         try:
             raw_items = json.loads(items_json)
@@ -803,7 +932,14 @@ def generate_all_practice_pdfs(paper_id: str) -> str:
     出题选项与单考点工具的默认值相同，并合并该卷已保存的练习配置。"""
     with sync_session() as session:
         paper = _get_paper(session, paper_id)
-        if not paper or not paper.knowledge_analysis_json:
+        if not paper:
+            return "请先完成考点分析。"
+        blocked = refuse_if_anthology_parent_done(
+            getattr(paper, "anthology_split_status", None)
+        )
+        if blocked:
+            return blocked
+        if not paper.knowledge_analysis_json:
             return "请先完成考点分析。"
         ka = KnowledgeAnalysisResult.model_validate(paper.knowledge_analysis_json)
         points = [(item.key, item.name) for item in ka.knowledge_points]

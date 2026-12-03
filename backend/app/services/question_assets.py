@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models import ExamPaper, QuestionAsset
+from app.db.models import ExamPaper, GovernanceItem, QuestionAsset
 from app.db.sync_session import sync_session
 from app.models.schemas import KnowledgeAnalysisResult, StructuredPaper
 from app.db.v23_ids import DEFAULT_USER_ID
@@ -120,6 +120,10 @@ def rebuild_question_assets_for_paper_sync(session: Session, paper: ExamPaper) -
         ).all()
     )
     delete_links_for_asset_ids(session, [str(x) for x in to_del])
+    if to_del:
+        session.execute(
+            delete(GovernanceItem).where(GovernanceItem.question_asset_id.in_(to_del))
+        )
     session.execute(
         delete(QuestionAsset).where(
             QuestionAsset.paper_id == paper.id,
@@ -166,6 +170,9 @@ def rebuild_question_assets_for_paper_sync(session: Session, paper: ExamPaper) -
             paper,
             list(pl.get("knowledge_point_keys_json") or []),
         )
+    from app.services.governance_intake import sync_structured_group
+
+    sync_structured_group(session, paper=paper)
     return len(payloads)
 
 

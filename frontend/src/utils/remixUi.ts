@@ -1,0 +1,16 @@
+export type RemixAction = "similar" | "explainer" | "practice" | "none";
+
+export function remixActionForItem(item: {
+  kind: string;
+  group_knowledge_point_key?: string | null;
+  paper_knowledge_point_keys?: string[];
+}): RemixAction {
+  if (item.kind === "structured_question") return "similar";
+  if (item.kind === "knowledge_explainer") {
+    return (item.paper_knowledge_point_keys || []).length > 0 ? "explainer" : "none";
+  }
+  if (item.kind === "practice_questions") {
+    return item.group_knowledge_point_key ? "practice" : "none";
+  }
+  return "none";
+}
