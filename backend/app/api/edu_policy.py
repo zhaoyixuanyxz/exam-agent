@@ -14,6 +14,7 @@ from app.models.schemas import (
     EduPolicyListResponse,
     EduPolicySourceDTO,
 )
+from app.services.edu_policy_filter import shanghai_today, within_365_days
 from app.services.edu_policy_refresh import refresh_edu_policy
 from app.services.edu_policy_sources import POLICY_SOURCES, source_by_id
 
@@ -32,6 +33,7 @@ def _build_edu_policy_list(session: Session) -> EduPolicyListResponse:
         select(EduPolicyItem).order_by(EduPolicyItem.published_at.desc())
     ).all()
 
+    today = shanghai_today()
     items = [
         EduPolicyItemDTO(
             source_id=row.source_id,
@@ -45,6 +47,7 @@ def _build_edu_policy_list(session: Session) -> EduPolicyListResponse:
             hints_status=row.hints_status,
         )
         for row in rows
+        if within_365_days(row.published_at.date(), today)
     ]
 
     state = session.get(EduPolicyRefreshState, "global")

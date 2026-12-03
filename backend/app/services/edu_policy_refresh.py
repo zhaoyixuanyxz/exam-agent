@@ -11,13 +11,15 @@ from sqlalchemy import delete, select
 from app.db.models import EduPolicyItem, EduPolicyRefreshState
 from app.db.sync_session import sync_session
 from app.services.edu_policy_filter import (
+    SHANGHAI,
     accept_title,
     canonical_https_url,
+    shanghai_today,
     within_365_days,
 )
 from app.services.edu_policy_hints import generate_policy_hints
 from app.services.edu_policy_parse import extract_visible_text, parse_listing_items
-from app.services.edu_policy_sources import POLICY_SOURCES, USER_AGENT
+from app.services.edu_policy_sources import POLICY_SOURCES, USER_AGENT, source_by_id
 
 
 class HttpClient(Protocol):
@@ -103,12 +105,18 @@ def _collect_filtered_items(
 
     merged: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
+    seen_title_pub: set[tuple[str, date]] = set()
     any_raw_rows = False
+    any_page_ok = False
 
     for listing_url in listing_urls:
-        resp = http.get(listing_url, **_get_request_kwargs())
+        try:
+            resp = http.get(listing_url, **_get_request_kwargs())
+        except Exception:
+            continue
         if resp.status_code != 200:
-            return None, "fetch_failed"
+            continue
+        any_page_ok = True
         rows = parse_listing_items(resp.text, source_id)
         if rows:
             any_raw_rows = True
@@ -120,9 +128,11 @@ def _collect_filtered_items(
             if not accept_title(row.title, source_id):
                 continue
             canon = canonical_https_url(row.href, source_id, listing_url=listing_url)
-            if not canon or canon in seen_urls:
+            title_pub = (row.title, row.published_at)
+            if not canon or canon in seen_urls or title_pub in seen_title_pub:
                 continue
             seen_urls.add(canon)
+            seen_title_pub.add(title_pub)
             merged.append(
                 {
                     "title": row.title,
@@ -132,7 +142,7 @@ def _collect_filtered_items(
                 }
             )
 
-    if not any_raw_rows:
+    if not any_page_ok or not any_raw_rows:
         return None, "fetch_failed"
     return merged, "ok"
 
@@ -143,12 +153,38 @@ def _load_existing_by_url(session, url: str) -> EduPolicyItem | None:
     ).first()
 
 
-def _fetch_article_hints(http: HttpClient, url: str) -> tuple[str | None, str | None, str | None, str]:
+def _response_final_url(resp: Any, requested_url: str) -> str:
+    final = getattr(resp, "url", None)
+    if final:
+        return str(final)
+    return requested_url
+
+
+def _html_content_type(headers: Any) -> bool:
+    ct = (headers.get("content-type") if headers else None) or ""
+    return "html" in ct.lower()
+
+
+def _article_fetch_allowed(resp: Any, source_id: str, requested_url: str) -> bool:
+    src = source_by_id(source_id)
+    host = (urlparse(_response_final_url(resp, requested_url)).hostname or "").lower()
+    if host not in src.host_allowlist:
+        return False
+    if not _html_content_type(resp.headers):
+        return False
+    return True
+
+
+def _fetch_article_hints(
+    http: HttpClient, url: str, source_id: str
+) -> tuple[str | None, str | None, str | None, str]:
     try:
         resp = http.get(url, **_get_request_kwargs())
     except Exception:
         return None, None, None, "unread"
     if resp.status_code != 200:
+        return None, None, None, "unread"
+    if not _article_fetch_allowed(resp, source_id, url):
         return None, None, None, "unread"
     text = extract_visible_text(resp.text)
     hints = generate_policy_hints(text)
@@ -185,7 +221,7 @@ def _apply_source_success(
             hints_status = existing.hints_status
         else:
             exam_shift, item_mix, tutoring_focus, hints_status = _fetch_article_hints(
-                http, url
+                http, url, source_id
             )
 
         pub_dt = _published_dt(it["published_at"])
@@ -221,8 +257,8 @@ def refresh_edu_policy(
     today: date | None = None,
 ) -> dict[str, str]:
     """Refresh edu-policy snapshot from all configured sources."""
-    run_day = today or date.today()
-    now = datetime.utcnow()
+    run_day = today or shanghai_today()
+    now = datetime.now(SHANGHAI)
     status_by_source: dict[str, str] = {}
 
     own_client = None
