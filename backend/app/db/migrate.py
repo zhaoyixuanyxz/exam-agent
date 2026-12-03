@@ -216,6 +216,12 @@ def apply_sqlite_edu_policy_tables(connection: Connection) -> None:
     )
     connection.execute(
         text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_edu_policy_url "
+            "ON edu_policy_items(canonical_url)"
+        )
+    )
+    connection.execute(
+        text(
             """
             CREATE TABLE IF NOT EXISTS edu_policy_refresh_state (
                 id VARCHAR(32) PRIMARY KEY,

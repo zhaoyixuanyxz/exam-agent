@@ -14,6 +14,8 @@ def test_edu_policy_tables_exist():
         assert "canonical_url" in cols
         assert "exam_shift" in cols
         assert "body_html" not in cols
+        index_names = {idx["name"] for idx in insp.get_indexes("edu_policy_items")}
+        assert "uq_edu_policy_url" in index_names
         assert "edu_policy_refresh_state" in insp.get_table_names()
         assert EduPolicyItem.__tablename__ == "edu_policy_items"
         assert EduPolicyRefreshState.__tablename__ == "edu_policy_refresh_state"
