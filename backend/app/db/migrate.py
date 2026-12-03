@@ -146,3 +146,49 @@ def apply_sqlite_exam_paper_anthology_split_status(connection: Connection) -> No
                 "VARCHAR(32) DEFAULT 'none'"
             )
         )
+
+
+def apply_sqlite_governance_tables(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS governance_groups (
+                id VARCHAR(36) PRIMARY KEY,
+                source VARCHAR(32) NOT NULL,
+                status VARCHAR(32) DEFAULT 'pending_review',
+                conversation_id VARCHAR(36) NOT NULL,
+                paper_id VARCHAR(36) NOT NULL,
+                knowledge_point_key VARCHAR(256),
+                generation_id VARCHAR(128) NOT NULL,
+                reject_reason TEXT,
+                config_snapshot_json TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS governance_items (
+                id VARCHAR(36) PRIMARY KEY,
+                group_id VARCHAR(36) NOT NULL,
+                kind VARCHAR(64) NOT NULL,
+                status VARCHAR(32) DEFAULT 'pending_review',
+                artifact_id VARCHAR(36),
+                question_asset_id VARCHAR(36),
+                preview_text TEXT,
+                reject_reason TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_gov_group_source_generation "
+            "ON governance_groups(source, generation_id)"
+        )
+    )
