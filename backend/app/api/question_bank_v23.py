@@ -11,6 +11,7 @@ from app.db.models import AppUser
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
+    BankItemDTO,
     QuestionAssetDTO,
     QuestionAssetPatchRequest,
     QuestionBankListResponse,
@@ -18,8 +19,8 @@ from app.models.schemas import (
 from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.governance_kinds import BANK_KINDS, KIND_STRUCTURED
 from app.services.question_bank_query import (
+    bank_item_dto_for_approved_item,
     list_bank_items,
-    load_approved_bank_item,
     question_asset_to_dto,
 )
 from app.db.models import QuestionAsset
@@ -78,23 +79,18 @@ def get_question_bank(
     )
 
 
-@router.get("/question-bank/{asset_id}", response_model=QuestionAssetDTO)
+@router.get("/question-bank/{asset_id}", response_model=BankItemDTO)
 def get_question_detail(
     asset_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
-) -> QuestionAssetDTO:
+) -> BankItemDTO:
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
-        item = load_approved_bank_item(s, user=user, item_id=asset_id)
-        if item is None:
+        dto = bank_item_dto_for_approved_item(s, user=user, item_id=asset_id)
+        if dto is None:
             raise HTTPException(404, "未在可用区")
-        if not item.question_asset_id:
-            raise HTTPException(404, "未在可用区")
-        row = s.get(QuestionAsset, item.question_asset_id)
-        if not row:
-            raise HTTPException(404, "未在可用区")
-        return question_asset_to_dto(s, row)
+        return dto
 
 
 @router.patch("/question-bank/{asset_id}", response_model=QuestionAssetDTO)

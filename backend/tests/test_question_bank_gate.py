@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.db.models import Artifact, ExamPaper, GovernanceItem
+from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
 from app.db.sync_session import sync_session
 from app.main import app
 from app.services.governance_intake import record_chat_generation
@@ -47,7 +47,12 @@ def test_confirm_not_in_bank_until_approve():
         with sync_session() as s:
             items = list(
                 s.scalars(
-                    select(GovernanceItem).where(GovernanceItem.kind == "structured_question")
+                    select(GovernanceItem)
+                    .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                    .where(
+                        GovernanceGroup.paper_id == pid,
+                        GovernanceItem.kind == "structured_question",
+                    )
                 )
             )
             items.sort(key=lambda x: x.id)
@@ -63,7 +68,10 @@ def test_confirm_not_in_bank_until_approve():
         with sync_session() as s:
             pending = list(
                 s.scalars(
-                    select(GovernanceItem.id).where(
+                    select(GovernanceItem.id)
+                    .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                    .where(
+                        GovernanceGroup.paper_id == pid,
                         GovernanceItem.kind == "structured_question",
                         GovernanceItem.status == "pending_review",
                     )
@@ -76,6 +84,7 @@ def test_confirm_not_in_bank_until_approve():
 def test_kind_filter_practice():
     with TestClient(app) as client:
         cid = client.post("/api/conversations").json()["conversation_id"]
+        practice_iid: str | None = None
         with sync_session() as s:
             p = ExamPaper(
                 conversation_id=cid,
@@ -104,6 +113,13 @@ def test_kind_filter_practice():
                 snapshot={},
             )
             approve_group(s, group_id=gid)
+            practice_iid = next(
+                i.id
+                for i in s.scalars(
+                    select(GovernanceItem).where(GovernanceItem.group_id == gid)
+                )
+                if i.kind == KIND_PRACTICE_Q
+            )
             s.commit()
 
         default_bank = client.get("/api/question-bank")
@@ -114,6 +130,12 @@ def test_kind_filter_practice():
         assert practice.status_code == 200
         assert practice.json()["total"] == 1
         assert practice.json()["items"][0]["kind"] == "practice_questions"
+        assert practice_iid is not None
+        detail = client.get(f"/api/question-bank/{practice_iid}")
+        assert detail.status_code == 200
+        body = detail.json()
+        assert body["id"] == practice_iid
+        assert body["kind"] == "practice_questions"
 
 
 def test_alignment_save_does_not_approve():

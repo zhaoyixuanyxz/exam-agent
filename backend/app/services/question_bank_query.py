@@ -192,17 +192,24 @@ def list_questions(
     return all_rows[start : start + page_size], total
 
 
-def _paper_subject_grade(paper: ExamPaper | None) -> tuple[str | None, str | None]:
-    if paper is None or not paper.alignment_json:
-        return None, None
-    aj = paper.alignment_json
-    subj = (aj.get("subject") or "").strip() or None
-    gmin = (aj.get("grade_min") or "").strip()
-    gmax = (aj.get("grade_max") or "").strip()
-    if gmin and gmax and gmin != gmax:
-        grade = f"{gmin}-{gmax}"
-    else:
-        grade = gmin or gmax or None
+def _paper_subject_grade(
+    paper: ExamPaper | None,
+    group: GovernanceGroup | None = None,
+) -> tuple[str | None, str | None]:
+    subj: str | None = None
+    grade: str | None = None
+    if paper is not None and paper.alignment_json:
+        aj = paper.alignment_json
+        subj = (aj.get("subject") or "").strip() or None
+        gmin = (aj.get("grade_min") or "").strip()
+        gmax = (aj.get("grade_max") or "").strip()
+        if gmin and gmax and gmin != gmax:
+            grade = f"{gmin}-{gmax}"
+        else:
+            grade = gmin or gmax or None
+    if not subj and group is not None:
+        snap = group.config_snapshot_json or {}
+        subj = (snap.get("subject") or "").strip() or None
     return subj, grade
 
 
@@ -238,8 +245,9 @@ def _bank_item_dto(
     paper: ExamPaper | None,
     qa: QuestionAsset | None,
     artifact: Artifact | None,
+    group: GovernanceGroup | None = None,
 ) -> BankItemDTO:
-    subj, grade = _paper_subject_grade(paper)
+    subj, grade = _paper_subject_grade(paper, group)
     if qa is not None:
         subj = qa.subject_label or subj
         grade = qa.grade_label or grade
@@ -399,6 +407,7 @@ def list_bank_items(
                     paper=paper,
                     qa=qa,
                     artifact=None,
+                    group=group,
                 )
             )
     else:
@@ -409,7 +418,7 @@ def list_bank_items(
             if (group.source or "").strip() != SOURCE_CHAT and (user.role or "") != "admin":
                 continue
             paper = session.get(ExamPaper, group.paper_id)
-            subj, _grade = _paper_subject_grade(paper)
+            subj, _grade = _paper_subject_grade(paper, group)
             subj_filter = str(filters.get("subject") or "").strip()
             if subj_filter:
                 if subj_filter not in ALLOWED_SUBJECTS or subj != subj_filter:
@@ -425,6 +434,7 @@ def list_bank_items(
                     paper=paper,
                     qa=None,
                     artifact=artifact,
+                    group=group,
                 )
             )
 
@@ -465,7 +475,35 @@ def load_approved_bank_item(
     if (group.source or "").strip() != SOURCE_CHAT and (user.role or "") != "admin":
         return None
     paper = session.get(ExamPaper, group.paper_id)
-    subj, _ = _paper_subject_grade(paper)
+    subj, _ = _paper_subject_grade(paper, group)
     if (subj or "") not in ALLOWED_SUBJECTS:
         return None
     return item
+
+
+def bank_item_dto_for_approved_item(
+    session: Session, *, user: AppUser, item_id: str
+) -> BankItemDTO | None:
+    item = load_approved_bank_item(session, user=user, item_id=item_id)
+    if item is None:
+        return None
+    group = session.get(GovernanceGroup, item.group_id)
+    paper = session.get(ExamPaper, group.paper_id) if group else None
+    sibling_map = _siblings_by_group(session, [item.group_id])
+    siblings = sibling_map.get(item.group_id, [])
+    qa: QuestionAsset | None = None
+    artifact: Artifact | None = None
+    if item.kind == KIND_STRUCTURED:
+        if item.question_asset_id:
+            qa = session.get(QuestionAsset, item.question_asset_id)
+    elif item.artifact_id:
+        artifact = session.get(Artifact, item.artifact_id)
+    return _bank_item_dto(
+        session,
+        item,
+        siblings=siblings,
+        paper=paper,
+        qa=qa,
+        artifact=artifact,
+        group=group,
+    )
