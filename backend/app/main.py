@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.agent.graph import setup_checkpoint, shutdown_checkpoint
 from app.api.chat import router as chat_router
+from app.api.edu_policy import router as edu_policy_router
 from app.api.governance import router as governance_router
 from app.api.exam_papers import router as exam_papers_router
 from app.api.knowledge_v23 import router as knowledge_v23_router
@@ -53,6 +54,7 @@ app.include_router(knowledge_v23_router)
 app.include_router(paper_sets_v23_router)
 app.include_router(users_v23_router)
 app.include_router(governance_router)
+app.include_router(edu_policy_router)
 app.mount(
     "/export-files",
     StaticFiles(directory=settings.export_dir.as_posix()),
