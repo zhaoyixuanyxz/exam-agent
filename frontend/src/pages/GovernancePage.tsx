@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiGet, DEFAULT_USER } from "../api/client";
+import { MathText } from "../components/MathText";
 
 type Row = { id: string; stem: string; quality_status?: string; qtype: string };
 
@@ -68,7 +69,7 @@ export function GovernancePage() {
               >
                 <label className="flex cursor-pointer gap-2">
                   <input type="radio" name="qi" checked={qid === r.id} onChange={() => setQid(r.id)} className="mt-0.5" />
-                  <span className="line-clamp-2 text-slate-800">{r.stem}</span>
+                  <MathText text={r.stem || ""} className="text-slate-800" clamp />
                 </label>
                 <p className="pl-6 text-xs text-slate-500">质量 {r.quality_status || "—"}</p>
               </div>

@@ -10,8 +10,17 @@ export default defineConfig({
     // Plan A: allow Tailscale IP / Cloudflare tunnel Host headers
     ...(shared ? { host: true, allowedHosts: true } : {}),
     proxy: {
-      "/api": "http://127.0.0.1:8000",
-      "/export-files": "http://127.0.0.1:8000",
+      // Long agent SSE (合订拆题常 >2min); default proxy idle can cut the stream early.
+      "/api": {
+        target: "http://127.0.0.1:8000",
+        timeout: 0,
+        proxyTimeout: 0,
+      },
+      "/export-files": {
+        target: "http://127.0.0.1:8000",
+        timeout: 0,
+        proxyTimeout: 0,
+      },
     },
   },
 });

@@ -38,20 +38,16 @@ def test_knowledge_pdf_blocks_groups_questions_under_each_point():
     assert blocks["points"][1]["orders"] == [3]
 
 
-def _fill_in_palette(fill) -> bool:
+def _normalized_rgb(fill) -> tuple[int, int, int] | None:
     if not fill:
-        return False
+        return None
     channels = fill[:3]
     if max(channels) <= 1:
-        return any(
-            all(abs(channel - expected / 255) <= 0.02 for channel, expected in zip(channels, rgb))
-            for rgb in BLOCK_FILLS
-        )
-    rounded = tuple(round(channel) for channel in channels)
-    return rounded in BLOCK_FILLS
+        return tuple(round(channel * 255) for channel in channels)
+    return tuple(round(channel) for channel in channels)
 
 
-def test_render_knowledge_pdf_has_title_blocks_and_color(tmp_path: Path):
+def test_render_knowledge_pdf_uses_unified_block_fill(tmp_path: Path):
     try:
         resolve_kaiti_font()
     except FileNotFoundError:
@@ -75,7 +71,13 @@ def test_render_knowledge_pdf_has_title_blocks_and_color(tmp_path: Path):
     assert "图像性质" in text
     assert "第 1 题" in text
     assert "顶点式" in text and "图像性质" in text
-    assert any(_fill_in_palette(drawing.get("fill")) for drawing in drawings)
+    block_fills = [
+        rgb
+        for d in drawings
+        if (rgb := _normalized_rgb(d.get("fill"))) is not None and rgb == BLOCK_FILLS[0]
+    ]
+    assert len(block_fills) >= 2
+    assert len(set(block_fills)) == 1
 
 
 def test_store_skips_existing_and_timeout_keeps_it():

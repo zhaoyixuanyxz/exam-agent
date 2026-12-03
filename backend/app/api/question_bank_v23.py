@@ -15,6 +15,7 @@ from app.models.schemas import (
     QuestionAssetPatchRequest,
     QuestionBankListResponse,
 )
+from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.question_bank_query import list_questions, question_asset_to_dto
 from app.services.question_patch import apply_question_patch
 
@@ -39,6 +40,9 @@ def get_question_bank(
     sort: str = "created_desc",
 ) -> QuestionBankListResponse:
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    subj = (subject or "").strip() or None
+    if subj and subj not in ALLOWED_SUBJECTS:
+        raise HTTPException(400, f"科目须为{'/'.join(ALLOWED_SUBJECTS)}之一。")
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         rows, total = list_questions(
@@ -47,7 +51,7 @@ def get_question_bank(
             page=page,
             page_size=page_size,
             q=q,
-            subject=subject,
+            subject=subj,
             grade=grade,
             qtype=qtype,
             knowledge_point_id=knowledge_point_id,

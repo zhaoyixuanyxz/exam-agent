@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useStreamJobs, type StreamArtifact } from "../context/StreamJobsContext";
+import {
+  actionsOnAgentRunSettled,
+  shouldFollowServerAgentRun,
+} from "../utils/agentRunFollowUp";
+import { shouldReloadThreadWhileAgentActive } from "../utils/agentRunPoll";
 import { displayUserMessageContent, textForChatDisplay } from "../utils/chatDisplay";
+import { shouldAutoScrollToBottom, shouldScrollOnStreamTick } from "../utils/chatScroll";
+import { AlignmentChoicePanel } from "./AlignmentChoicePanel";
 import { MaterialSelector, type PaperListItem } from "./MaterialSelector";
 import {
   defaultPracticeConfig,
@@ -96,6 +103,9 @@ export function Chat({
     ...defaultPracticeConfig,
   }));
   const bottomRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const lastAutoScrollMsRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const conversationIdRef = useRef(conversationId);
   const lastBootTokenRef = useRef<number>(0);
@@ -164,9 +174,12 @@ export function Chat({
       bootAction.kind === "continue"
         ? "请根据当前材料与主流程进度继续：不要重复已成功的步骤；若结构化未确认请先引导确认；然后按需执行对齐保存、考点分析与练习生成。"
         : "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF（按考点批量、避免遗漏），并遵守界面练习生成配置。";
+    const display =
+      bootAction.kind === "continue" ? "（侧栏：继续主流程）" : "（侧栏：重试练习生成）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append("message", msg);
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     if (targetPaperId) fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
@@ -174,10 +187,7 @@ export function Chat({
       ...b,
       {
         role: "user",
-        text:
-          bootAction.kind === "continue"
-            ? "（侧栏：继续主流程）"
-            : "（侧栏：重试练习生成）",
+        text: display,
       },
     ]);
     startStream(conversationId, fd, {
@@ -205,18 +215,20 @@ export function Chat({
       if (busy || !targetPaperId || !art.knowledge_point_key) return;
       setClientStreamErrorHint(null);
       const kp = String(art.knowledge_point_key);
+      const display = `（产物中心：按考点再生成 · ${kp.slice(0, 10)}…）`;
       const fd = new FormData();
       fd.append("conversation_id", conversationId);
       fd.append(
         "message",
         `请仅针对考点 knowledge_point_key=${kp} 调用 generate_chunk_practice_pdf（若用户还要求多考点再用批量工具），参数须与界面练习生成配置一致。`,
       );
+      fd.append("client_display", display);
       fd.append("source_type", "text");
       fd.append("target_paper_id", targetPaperId);
       fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
       setBubbles((b) => [
         ...b,
-        { role: "user", text: `（产物中心：按考点再生成 · ${kp.slice(0, 10)}…）` },
+        { role: "user", text: display },
       ]);
       startStream(conversationId, fd, {
         onComplete: () => {
@@ -322,6 +334,16 @@ export function Chat({
   }, [papers, job.streamPaperId, targetPaperId]);
 
   useEffect(() => {
+    if (!shouldAutoScrollToBottom(nearBottomRef.current)) return;
+    const now = Date.now();
+    // 流式 token 期间禁止每次 smooth 滚底（动画叠层会卡死 Chrome）。
+    if (streaming) {
+      if (!shouldScrollOnStreamTick(now, lastAutoScrollMsRef.current, 400)) return;
+      lastAutoScrollMsRef.current = now;
+      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      return;
+    }
+    lastAutoScrollMsRef.current = now;
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [bubbles, streaming, statusHint]);
 
@@ -388,7 +410,11 @@ export function Chat({
     };
   }, [conversationId, streamRefreshNonce, loadThread]);
 
-  /** 刷新后 SSE 已断但服务端仍在生成时，轮询消息与附件直至后台任务结束。 */
+  /**
+   * SSE 被隧道/代理掐断后，服务端 Agent 常仍在跑。
+   * 本地 busy 结束后若 agent-run-active 仍为 true，继续跟跑；
+   * settle 时必须 bump 结构化面板（与 startStream onComplete 对齐）。
+   */
   useEffect(() => {
     const cid = conversationId;
     let cancelled = false;
@@ -397,10 +423,13 @@ export function Chat({
 
     void (async () => {
       try {
+        // 本地流仍占线时由 onComplete 负责；断流后 busy=false 再检查服务端。
+        if (busy) return;
         const st = await fetch(`${API}/api/conversations/${cid}/agent-run-active`);
         if (!st.ok || stale()) return;
         const j = (await st.json()) as { active?: boolean };
-        if (!j.active) return;
+        if (!shouldFollowServerAgentRun(!!j.active)) return;
+        // 进入跟跑时拉一次；active 轮询只探活，避免反复 reloadThread 卡顿/强制滚底。
         await loadThread(cid, stale);
         interval = setInterval(() => {
           void (async () => {
@@ -410,13 +439,20 @@ export function Chat({
               const j2 = (await st2.json()) as { active?: boolean };
               if (stale()) return;
               if (j2.active) {
-                await loadThread(cid, stale);
-              } else {
-                if (interval) clearInterval(interval);
-                interval = undefined;
-                await loadThread(cid, stale);
-                onConversationActivity?.();
+                if (shouldReloadThreadWhileAgentActive()) {
+                  await loadThread(cid, stale);
+                }
+                return;
               }
+              if (interval) clearInterval(interval);
+              interval = undefined;
+              const actions = actionsOnAgentRunSettled();
+              if (actions.reloadThread) await loadThread(cid, stale);
+              if (stale()) return;
+              if (actions.reloadPapers) await loadPapers();
+              if (stale()) return;
+              if (actions.bumpStructuredPanel) setV2Tick((t) => t + 1);
+              if (actions.notifyConversationActivity) onConversationActivity?.();
             } catch {
               /* ignore */
             }
@@ -431,18 +467,20 @@ export function Chat({
       cancelled = true;
       if (interval) clearInterval(interval);
     };
-  }, [conversationId, loadThread, onConversationActivity]);
+  }, [busy, conversationId, loadPapers, loadThread, onConversationActivity, streamRefreshNonce]);
 
   const handleRestructure = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（重新结构化：请运行拆题）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append("message", "请仅对当前目标试卷调用 structure_exam_paper 工具完成拆题，不要跳过。");
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（重新结构化：请运行拆题）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -456,16 +494,18 @@ export function Chat({
   const handleRetryAnalyze = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（主流程重试：考点分析）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append(
       "message",
       "请对当前目标材料：若尚未完成 save_alignment_metadata，请先向用户确认并保存年级、科目与题型数量；在结构化结果已确认的前提下，调用 run_knowledge_analysis 完成考点分析。",
     );
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（主流程重试：考点分析）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -479,16 +519,18 @@ export function Chat({
   const handleRetryGenerate = useCallback(() => {
     if (busy || !targetPaperId) return;
     setClientStreamErrorHint(null);
+    const display = "（主流程重试：生成练习）";
     const fd = new FormData();
     fd.append("conversation_id", conversationId);
     fd.append(
       "message",
       "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF 与答案（按考点批量、避免遗漏）。",
     );
+    fd.append("client_display", display);
     fd.append("source_type", "text");
     fd.append("target_paper_id", targetPaperId);
     fd.append("practice_generate_config", practiceConfigToJson(practiceConfig));
-    setBubbles((b) => [...b, { role: "user", text: "（主流程重试：生成练习）" }]);
+    setBubbles((b) => [...b, { role: "user", text: display }]);
     startStream(conversationId, fd, {
       onComplete: () => {
         onConversationActivity?.();
@@ -564,6 +606,7 @@ export function Chat({
         : url.trim()
           ? `🔗 ${url}`
           : "请开始分析");
+    fd.append("client_display", userLine);
     setBubbles((b) => [...b, { role: "user", text: userLine }]);
     setInput("");
     setFiles([]);
@@ -641,6 +684,13 @@ export function Chat({
           onRestructure={handleRestructure}
           busy={busy}
         />
+        <AlignmentChoicePanel
+          conversationId={conversationId}
+          paperId={targetPaperId}
+          refreshKey={v2Tick}
+          busy={busy}
+          onSaved={() => setV2Tick((t) => t + 1)}
+        />
         <PracticeGenerateConfigPanel
           value={practiceConfig}
           onChange={setPracticeConfig}
@@ -648,7 +698,15 @@ export function Chat({
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner">
+      <div
+        ref={chatScrollRef}
+        className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+        onScroll={() => {
+          const el = chatScrollRef.current;
+          if (!el) return;
+          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
         {bubbles.length === 0 && !streaming && !statusHint && (
           <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
             <p className="mb-2 text-3xl">🎯</p>

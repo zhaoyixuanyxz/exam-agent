@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AppUser, QuestionAsset, QuestionKnowledgeLink
 from app.models.schemas import QuestionAssetDTO
+from app.services.alignment_save import ALLOWED_SUBJECTS
 
 
 def _dt_iso(t: datetime | None) -> str | None:
@@ -103,8 +104,15 @@ def _build_list_stmt(
         stmt = stmt.where(
             (QuestionAsset.stem.ilike(t)) | (QuestionAsset.stem.like(t))  # type: ignore[operator]
         )
-    if subject and str(subject).strip():
-        stmt = stmt.where(QuestionAsset.subject_label == str(subject).strip())
+    # 题库对外只暴露数理化生；未指定科目时也锁在这四门内。
+    subj = str(subject).strip() if subject else ""
+    if subj:
+        if subj not in ALLOWED_SUBJECTS:
+            stmt = stmt.where(QuestionAsset.id == "__no_such_subject__")
+        else:
+            stmt = stmt.where(QuestionAsset.subject_label == subj)
+    else:
+        stmt = stmt.where(QuestionAsset.subject_label.in_(ALLOWED_SUBJECTS))
     if grade and str(grade).strip():
         g = f"%{str(grade).strip()}%"
         stmt = stmt.where(

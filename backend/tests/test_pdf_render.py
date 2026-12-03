@@ -29,6 +29,8 @@ from app.models.schemas import (
 from app.services.fonts import resolve_kaiti_font
 from app.services.pdf_render import (
     _flatten_math_to_text,
+    _math_segments_one_line,
+    _normalize_math_delimiters,
     _stem_strip_trailing_inline_options,
     _strip_all_option_label_prefixes,
     _strip_duplicate_option_label,
@@ -45,6 +47,24 @@ def test_strip_duplicate_option_label():
 
 def test_strip_all_option_label_prefixes_double_a():
     assert _strip_all_option_label_prefixes("A. A. AB = DE", 0) == "AB = DE"
+
+
+def test_normalize_paren_math_delimiters_to_dollar():
+    s = r"在平行四边形 \(ABCD\) 中，对角线 \(AC\)、\(BD\) 相交于点 \(O\)。"
+    out = _normalize_math_delimiters(s)
+    assert r"\(" not in out
+    assert r"\)" not in out
+    assert "$ABCD$" in out
+    assert "$AC$" in out
+
+
+def test_math_segments_recognize_paren_inline_delimiters():
+    line = r"能判定平行四边形 \(ABCD\) 是菱形的是（ ）"
+    segs = _math_segments_one_line(_normalize_math_delimiters(line))
+    kinds = [k for k, _ in segs]
+    assert "inline" in kinds
+    inners = [c for k, c in segs if k == "inline"]
+    assert any("ABCD" in c for c in inners)
 
 
 def test_flatten_math_cong_symbol():

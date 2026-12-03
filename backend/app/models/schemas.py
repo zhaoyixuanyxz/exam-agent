@@ -40,7 +40,7 @@ class StructuredPaper(BaseModel):
 class AlignmentMeta(BaseModel):
     grade_min: str = Field(description="初一|初二|...|高三")
     grade_max: str
-    subject: Literal["数学", "物理", "化学", "生物"] | str
+    subject: Literal["数学", "物理", "化学", "生物"]
     type_counts: dict[str, int] = Field(
         default_factory=dict,
         description="如 {'选择题':3,'填空题':2}",

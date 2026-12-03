@@ -567,11 +567,27 @@ def save_alignment_metadata(
             counts = json.loads(type_counts_json)
         except json.JSONDecodeError:
             return "错误：题型数量格式不对，请重试。"
+        from app.services.alignment_save import (
+            ALLOWED_SUBJECTS,
+            build_alignment_json,
+            normalize_type_counts,
+        )
+
+        g = (grade_min or grade_max or "").strip() or (grade_max or "").strip()
+        try:
+            built = build_alignment_json(
+                grade=g or str(grade_min),
+                subject=subject,
+                type_counts=counts if isinstance(counts, dict) else {},
+            )
+        except ValueError:
+            return f"错误：科目须为{'/'.join(ALLOWED_SUBJECTS)}之一。"
+        # 工具仍接受区间两端；界面选择题通常两端相同。
         p.alignment_json = {
-            "grade_min": grade_min,
-            "grade_max": grade_max,
-            "subject": subject,
-            "type_counts": counts,
+            **built,
+            "grade_min": str(grade_min).strip(),
+            "grade_max": str(grade_max).strip(),
+            "type_counts": normalize_type_counts(counts if isinstance(counts, dict) else {}),
         }
         session.add(p)
         session.commit()
