@@ -98,28 +98,17 @@ def _knowledge_pdf_already_stored(artifacts: list[Artifact] | None) -> bool:
     )
 
 
-def _replace_knowledge_pdf_artifact(
+def _generation_path_suffix(generation_id: str) -> str:
+    return generation_id.replace("-", "")[:8]
+
+
+def _add_knowledge_pdf_artifact(
     session: Session,
     paper: ExamPaper,
     pdf_path: Path,
     *,
     config_snapshot_json: dict | None = None,
 ) -> Artifact:
-    existing = [a for a in (paper.artifacts or []) if a.kind == "knowledge_pdf"]
-    primary = existing[0] if existing else None
-    if primary is not None:
-        primary.path = pdf_path.as_posix()
-        primary.display_name = "考点说明"
-        primary.source_tool = "run_knowledge_analysis"
-        if config_snapshot_json is not None:
-            primary.config_snapshot_json = {
-                **(primary.config_snapshot_json or {}),
-                **config_snapshot_json,
-            }
-        session.add(primary)
-        for extra in existing[1:]:
-            session.delete(extra)
-        return primary
     art = Artifact(
         paper_id=paper.id,
         kind="knowledge_pdf",
@@ -144,9 +133,7 @@ def commit_knowledge_artifact(
         return None
     gid = (generation_id or "").strip() or str(uuid.uuid4())
     snap = {"generation_id": gid}
-    art = _replace_knowledge_pdf_artifact(
-        session, paper, pdf_path, config_snapshot_json=snap
-    )
+    art = _add_knowledge_pdf_artifact(session, paper, pdf_path, config_snapshot_json=snap)
     session.flush()
     record_chat_generation(
         session,
@@ -445,8 +432,26 @@ def store_drafted_practice(
     """渲染练习 PDF 并写入 Artifact；成功返回 None，失败返回错误文案。"""
     out_dir = export_dir_for_conversation(paper.conversation_id)
     safe = "".join(c if c.isalnum() or c in "_-" else "_" for c in kp.key)[:80]
-    q_path = out_dir / f"practice_{safe}.pdf"
-    a_path = out_dir / f"practice_{safe}_answers.pdf"
+    base_snap_pre: dict = {
+        "question_count": n,
+        "use_original_figures": use_original_figures,
+        "include_figures": include_figures,
+        "difficulty": diff,
+        "question_types": allowed,
+        "output_mode": om,
+        "knowledge_point_key": kp.key,
+        "knowledge_point_name": kp.name,
+        "subject": subject,
+        "grade_min": align.get("grade_min"),
+        "grade_max": align.get("grade_max"),
+    }
+    if config_extra:
+        base_snap_pre = {**base_snap_pre, **config_extra}
+    gid = (base_snap_pre.get("generation_id") or "").strip() or str(uuid.uuid4())
+    base_snap_pre["generation_id"] = gid
+    gid8 = _generation_path_suffix(gid)
+    q_path = out_dir / f"practice_{safe}_{gid8}.pdf"
+    a_path = out_dir / f"practice_{safe}_{gid8}_answers.pdf"
     # Always rewrite both halves of a Q+A pair from the same PracticeSet so
     # a deleted answer (or question) cannot be paired with a leftover mismatch.
     skip_q = False
@@ -509,23 +514,7 @@ def store_drafted_practice(
         return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
     q_disp = f"{subject} · {kp.name} · 练习卷"
     a_disp = f"{subject} · {kp.name} · 参考答案"
-    base_snap = {
-        "question_count": n,
-        "use_original_figures": use_original_figures,
-        "include_figures": include_figures,
-        "difficulty": diff,
-        "question_types": allowed,
-        "output_mode": om,
-        "knowledge_point_key": kp.key,
-        "knowledge_point_name": kp.name,
-        "subject": subject,
-        "grade_min": align.get("grade_min"),
-        "grade_max": align.get("grade_max"),
-    }
-    if config_extra:
-        base_snap = {**base_snap, **config_extra}
-    gid = (base_snap.get("generation_id") or "").strip() or str(uuid.uuid4())
-    base_snap["generation_id"] = gid
+    base_snap = base_snap_pre
     commit_practice_artifacts(
         session,
         paper=paper,
@@ -771,7 +760,9 @@ def run_knowledge_analysis(paper_id: str) -> str:
         p.knowledge_explanation_hidden = False
         session.commit()
         already_stored = _knowledge_pdf_already_stored(p.artifacts)
-        pdf_path = md_path.with_name(f"考点说明_{p.id}.pdf")
+        knowledge_gen_id = str(uuid.uuid4())
+        gid8 = _generation_path_suffix(knowledge_gen_id)
+        pdf_path = md_path.with_name(f"考点说明_{p.id}_{gid8}.pdf")
 
         def write_pdf() -> None:
             try:
@@ -798,7 +789,9 @@ def run_knowledge_analysis(paper_id: str) -> str:
             _unlink_partial_knowledge_pdf(pdf_path)
             return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
         if outcome == "stored":
-            commit_knowledge_artifact(session, paper=p, pdf_path=pdf_path)
+            commit_knowledge_artifact(
+                session, paper=p, pdf_path=pdf_path, generation_id=knowledge_gen_id
+            )
             session.commit()
         return "成功：考点分析完成，说明文档已生成。"
 

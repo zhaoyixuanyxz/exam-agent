@@ -1045,6 +1045,9 @@ def _delete_conversation_artifact_sync(conversation_id: str, artifact_id: str) -
             raise FileNotFoundError
         if art.kind not in PDF_KINDS:
             raise FileNotFoundError
+        from app.services.governance_delete import purge_governance_for_artifact
+
+        purge_governance_for_artifact(s, artifact_id)
         delete_stored_pdf(s, art)
         s.commit()
 

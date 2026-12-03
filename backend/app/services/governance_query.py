@@ -152,7 +152,20 @@ def list_governance_groups(
     if status and str(status).strip():
         stmt = stmt.where(GovernanceGroup.status == str(status).strip())
     else:
-        stmt = stmt.where(GovernanceGroup.status.in_([STATUS_PENDING, STATUS_PARTIAL]))
+        pending_members = exists(
+            select(1)
+            .select_from(GovernanceItem)
+            .where(
+                GovernanceItem.group_id == GovernanceGroup.id,
+                GovernanceItem.status == STATUS_PENDING,
+            )
+        )
+        stmt = stmt.where(
+            or_(
+                GovernanceGroup.status == STATUS_PENDING,
+                and_(GovernanceGroup.status == STATUS_PARTIAL, pending_members),
+            )
+        )
     if source and str(source).strip():
         stmt = stmt.where(GovernanceGroup.source == str(source).strip())
     if paper_id and str(paper_id).strip():

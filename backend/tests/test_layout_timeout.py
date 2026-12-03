@@ -259,13 +259,19 @@ def test_retry_unfinished_point_does_not_clear_stored_pdf():
                 {"paper_id": paper_id, "knowledge_point_key": "kp_b"}
             )
         assert first == TIMEOUT_MESSAGE
+        def _touch_q(_practice, path, **_k):
+            Path(path).write_bytes(b"%PDF-1.4 q")
+
+        def _touch_a(_practice, path, **_k):
+            Path(path).write_bytes(b"%PDF-1.4 a")
+
         with (
             patch(
                 "app.agent.tools.generate_practice_set",
                 return_value=MagicMock(),
             ),
-            patch("app.agent.tools.render_practice_pdf"),
-            patch("app.agent.tools.render_answer_pdf"),
+            patch("app.agent.tools.render_practice_pdf", side_effect=_touch_q),
+            patch("app.agent.tools.render_answer_pdf", side_effect=_touch_a),
         ):
             second = generate_chunk_practice_pdf.invoke(
                 {"paper_id": paper_id, "knowledge_point_key": "kp_b"}

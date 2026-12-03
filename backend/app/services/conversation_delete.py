@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.models import Artifact, Conversation, ExamPaper, Message, PaperSet, PaperSetItem, QuestionAsset
 from app.db.models import QuestionKnowledgeLink
+from app.services.governance_delete import delete_governance_for_conversation
 
 
 async def delete_conversation_cascade(session: AsyncSession, conversation_id: str) -> None:
     """删除数据库中的会话行（及关联 messages / papers / artifacts）。提交前不删磁盘文件。"""
+    await delete_governance_for_conversation(session, conversation_id)
     r = await session.execute(select(ExamPaper.id).where(ExamPaper.conversation_id == conversation_id))
     paper_ids = [row[0] for row in r.all()]
     if paper_ids:

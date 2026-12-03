@@ -70,10 +70,25 @@ export function GovernancePage() {
   const loadGroups = useCallback(async (): Promise<GroupRow[]> => {
     setLoadingList(true);
     try {
-      const params: Record<string, string | number | undefined> = { page: 1, page_size: 50 };
-      if (sourceFilter) params.source = sourceFilter;
-      const r = await apiGet<ListResp>("/api/governance/groups", params);
-      const next = r.items || [];
+      const pageSize = 50;
+      let page = 1;
+      let next: GroupRow[] = [];
+      let total = 0;
+      while (true) {
+        const params: Record<string, string | number | undefined> = {
+          page,
+          page_size: pageSize,
+        };
+        if (sourceFilter) params.source = sourceFilter;
+        const r = await apiGet<ListResp>("/api/governance/groups", params);
+        total = r.total ?? 0;
+        const batch = r.items || [];
+        next = next.concat(batch);
+        if (batch.length === 0 || next.length >= total) {
+          break;
+        }
+        page += 1;
+      }
       setGroups(next);
       return next;
     } finally {

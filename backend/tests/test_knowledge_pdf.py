@@ -337,10 +337,10 @@ def test_run_knowledge_analysis_rewrites_pdf_when_row_file_missing(tmp_path: Pat
                     )
                 ).scalars()
             )
-        assert len(rows) == 1
-        assert Path(rows[0].path).is_file()
-        assert rows[0].path != missing.as_posix()
-        assert not any(not Path(a.path).is_file() for a in rows)
+        assert len(rows) == 2
+        live = [a for a in rows if Path(a.path).is_file()]
+        assert len(live) == 1
+        assert live[0].path != missing.as_posix()
 
         items = _list_artifacts_sync(cid)
         slot = [i for i in items if i["category"] == "knowledge_markdown"]

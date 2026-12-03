@@ -234,6 +234,7 @@ def test_practice_regenerate_fills_only_missing_kind(tmp_path: Path):
 
         def fake_q(*_a, **_k):
             calls["q"] += 1
+            Path(_a[1]).write_bytes(b"%PDF-1.4 question")
 
         def fake_a(*_a, **_k):
             calls["a"] += 1
@@ -306,6 +307,7 @@ def test_practice_regenerate_rewrites_questions_only_when_pdf_exists(tmp_path: P
 
         def fake_q(*_a, **_k):
             calls["q"] += 1
+            Path(_a[1]).write_bytes(b"%PDF-1.4 question")
 
         def fake_a(*_a, **_k):
             calls["a"] += 1

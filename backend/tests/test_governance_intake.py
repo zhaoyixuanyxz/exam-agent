@@ -243,5 +243,5 @@ def test_backfill_assets_and_artifacts_pending():
                 )
             )
             assert gchat is not None
-        bank = client.get("/api/question-bank")
+        bank = client.get("/api/question-bank", params={"conversation_id": cid})
         assert bank.json()["total"] == 0
