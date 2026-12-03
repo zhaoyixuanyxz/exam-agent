@@ -2,7 +2,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.migrate import (
     apply_sqlite_artifact_v21_columns,
-    apply_sqlite_edu_policy_tables,
     apply_sqlite_exam_paper_anthology_split_status,
     apply_sqlite_exam_paper_knowledge_explanation_hidden,
     apply_sqlite_exam_paper_practice_config_column,
@@ -24,5 +23,4 @@ async def init_db(db_engine: AsyncEngine | None = None) -> None:
         await conn.run_sync(apply_sqlite_artifact_v21_columns)
         await conn.run_sync(apply_sqlite_question_assets_v23_columns)
         await conn.run_sync(apply_sqlite_exam_paper_anthology_split_status)
-        await conn.run_sync(apply_sqlite_edu_policy_tables)
     await ensure_v23_seed_data(eng)
