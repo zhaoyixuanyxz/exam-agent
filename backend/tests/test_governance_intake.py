@@ -197,3 +197,51 @@ def test_sync_structured_group_inplace_same_generation():
                 )
             )
             assert len(groups) == 1
+
+
+def test_backfill_assets_and_artifacts_pending():
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        parsed = {
+            "title": "t",
+            "sections": [{
+                "title": "一",
+                "questions": [
+                    {"order_index": 1, "qtype": "填空", "stem": "旧题", "options": [], "blocks": []},
+                ],
+            }],
+        }
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid, source_type="test", display_name="旧卷",
+                structured_confirm_status="confirmed", structured_version=1,
+                parsed_json=parsed,
+                alignment_json={"subject": "数学", "grade_min": "初一", "grade_max": "初一"},
+            )
+            s.add(p)
+            s.flush()
+            qa = QuestionAsset(
+                conversation_id=cid, paper_id=p.id, structured_version=1,
+                question_order=1, stem="旧题", review_status="approved",
+                subject_label="数学", grade_label="初一",
+            )
+            art = Artifact(paper_id=p.id, kind="knowledge_pdf", path="/tmp/k.pdf")
+            s.add_all([qa, art])
+            s.commit()
+            _pid, qid, aid = p.id, qa.id, art.id
+        from app.services.governance_intake import backfill_legacy_governance
+        with sync_session() as s:
+            backfill_legacy_governance(s)
+            s.commit()
+            qa = s.get(QuestionAsset, qid)
+            assert qa.review_status == "pending_review"
+            assert s.scalar(select(GovernanceItem).where(GovernanceItem.question_asset_id == qid))
+            gchat = s.scalar(
+                select(GovernanceGroup).where(
+                    GovernanceGroup.source == "chat_generation",
+                    GovernanceGroup.generation_id == aid,
+                )
+            )
+            assert gchat is not None
+        bank = client.get("/api/question-bank")
+        assert bank.json()["total"] == 0

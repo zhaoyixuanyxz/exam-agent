@@ -12,6 +12,8 @@ from app.db.migrate import (
 from app.db.models import Base
 from app.db.session import engine
 from app.db.seed_v23 import ensure_v23_seed_data
+from app.db.sync_session import sync_session
+from app.services.governance_intake import backfill_legacy_governance
 
 
 async def init_db(db_engine: AsyncEngine | None = None) -> None:
@@ -27,3 +29,6 @@ async def init_db(db_engine: AsyncEngine | None = None) -> None:
         await conn.run_sync(apply_sqlite_exam_paper_anthology_split_status)
         await conn.run_sync(apply_sqlite_governance_tables)
     await ensure_v23_seed_data(eng)
+    with sync_session() as s:
+        backfill_legacy_governance(s)
+        s.commit()

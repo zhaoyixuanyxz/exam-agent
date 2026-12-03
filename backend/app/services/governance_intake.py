@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem, QuestionAsset
 from app.services.governance_kinds import (
+    KIND_KNOWLEDGE,
+    KIND_PRACTICE_A,
+    KIND_PRACTICE_Q,
     KIND_STRUCTURED,
     SOURCE_CHAT,
     SOURCE_STRUCTURED,
@@ -18,6 +21,8 @@ from app.services.governance_kinds import (
     artifact_kind_to_item_kind,
     structured_generation_id,
 )
+
+_CHAT_ARTIFACT_KINDS = ("knowledge_pdf", "pdf_question", "pdf_answer")
 from app.services.governance_preview import (
     preview_from_knowledge_json,
     preview_from_practice_json,
@@ -177,10 +182,85 @@ def sync_structured_group(session: Session, *, paper: ExamPaper) -> str:
 
 
 def _preview_for_chat(paper: ExamPaper, kind: str) -> str:
-    from app.services.governance_kinds import KIND_KNOWLEDGE, KIND_PRACTICE_A, KIND_PRACTICE_Q
-
     if kind == KIND_KNOWLEDGE:
         return preview_from_knowledge_json(paper.knowledge_analysis_json)
     if kind in (KIND_PRACTICE_Q, KIND_PRACTICE_A):
         return preview_from_practice_json(None, answers=(kind == KIND_PRACTICE_A))
     return ""
+
+
+def _intended_kinds_for_chat_artifact(art: Artifact) -> tuple[str, ...]:
+    ik = artifact_kind_to_item_kind(art.kind)
+    if ik == KIND_KNOWLEDGE:
+        return (KIND_KNOWLEDGE,)
+    if ik == KIND_PRACTICE_Q:
+        return (KIND_PRACTICE_Q, KIND_PRACTICE_A)
+    if ik == KIND_PRACTICE_A:
+        return (KIND_PRACTICE_A,)
+    return ()
+
+
+def backfill_legacy_governance(session: Session) -> None:
+    """Legacy migration: rows without governance → pending groups (idempotent)."""
+    now = datetime.utcnow()
+    linked_qa_ids = {
+        qid
+        for qid in session.scalars(
+            select(GovernanceItem.question_asset_id).where(
+                GovernanceItem.question_asset_id.is_not(None)
+            )
+        ).all()
+        if qid
+    }
+    for qa in session.scalars(select(QuestionAsset)).all():
+        if qa.id in linked_qa_ids:
+            continue
+        if qa.review_status != STATUS_PENDING:
+            qa.review_status = STATUS_PENDING
+            qa.updated_at = now
+
+    papers = session.scalars(
+        select(ExamPaper).where(ExamPaper.structured_confirm_status == "confirmed")
+    ).all()
+    for paper in papers:
+        gen_id = structured_generation_id(paper.id, int(paper.structured_version or 0))
+        has_group = session.scalar(
+            select(GovernanceGroup.id).where(
+                GovernanceGroup.source == SOURCE_STRUCTURED,
+                GovernanceGroup.generation_id == gen_id,
+            )
+        )
+        if has_group is None:
+            sync_structured_group(session, paper=paper)
+
+    linked_artifact_ids = set(
+        session.scalars(
+            select(GovernanceItem.artifact_id).where(GovernanceItem.artifact_id.is_not(None))
+        ).all()
+    )
+    arts = session.scalars(
+        select(Artifact)
+        .where(Artifact.kind.in_(_CHAT_ARTIFACT_KINDS))
+        .order_by(Artifact.created_at)
+    ).all()
+    for art in arts:
+        if art.id in linked_artifact_ids:
+            continue
+        paper = session.get(ExamPaper, art.paper_id)
+        if paper is None:
+            continue
+        intended = _intended_kinds_for_chat_artifact(art)
+        if not intended:
+            continue
+        snap = dict(art.config_snapshot_json) if isinstance(art.config_snapshot_json, dict) else {}
+        snap.setdefault("generation_id", art.id)
+        record_chat_generation(
+            session,
+            paper=paper,
+            generation_id=art.id,
+            artifacts=[art],
+            intended_kinds=intended,
+            knowledge_point_key=art.knowledge_point_key,
+            snapshot=snap,
+        )
+    session.flush()
