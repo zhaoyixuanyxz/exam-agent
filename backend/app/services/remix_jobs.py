@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import RemixJob
@@ -12,15 +13,26 @@ MSG_TIMEOUT = "生成超时，未入库"
 MSG_BUSY = "已有复刻进行中"
 
 
+class RemixBusy(Exception):
+    def __init__(self, message: str = MSG_BUSY):
+        super().__init__(message)
+        self.message = message
+
+
 def create_running_job(session: Session, *, source_item_id: str, remix_kind: str) -> RemixJob:
+    expire_stale_jobs(session)
     row = RemixJob(
         id=str(uuid.uuid4()),
         source_item_id=source_item_id,
         remix_kind=remix_kind,
         status="running",
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError as exc:
+        raise RemixBusy(MSG_BUSY) from exc
     return row
 
 
@@ -40,19 +52,22 @@ def get_job(session: Session, job_id: str) -> RemixJob | None:
     return session.get(RemixJob, job_id)
 
 
-def mark_succeeded(session: Session, job_id: str, *, governance_group_id: str) -> None:
+def mark_succeeded(session: Session, job_id: str, *, governance_group_id: str) -> bool:
     row = session.get(RemixJob, job_id)
-    if row is None:
-        return
+    if row is None or row.status != "running":
+        return False
     row.status = "succeeded"
     row.governance_group_id = governance_group_id
     row.message = None
     row.updated_at = datetime.utcnow()
+    return True
 
 
 def mark_failed(session: Session, job_id: str, message: str) -> None:
     row = session.get(RemixJob, job_id)
     if row is None:
+        return
+    if row.status != "running":
         return
     row.status = "failed"
     row.message = message
@@ -74,3 +89,11 @@ def expire_stale_jobs(session: Session, minutes: int = 10) -> int:
         row.message = MSG_TIMEOUT
         row.updated_at = datetime.utcnow()
     return len(rows)
+
+
+def job_is_running(session: Session, job_id: str | None) -> bool:
+    if not job_id:
+        return True
+    expire_stale_jobs(session)
+    row = session.get(RemixJob, job_id)
+    return row is not None and row.status == "running"

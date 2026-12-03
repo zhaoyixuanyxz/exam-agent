@@ -23,9 +23,12 @@ from app.models.schemas import (
 )
 from app.services.remix_jobs import (
     MSG_BUSY,
+    RemixBusy,
     create_running_job,
+    expire_stale_jobs,
     fail_if_running,
     get_job,
+    job_is_running,
 )
 from app.services.remix_run import (
     RemixError,
@@ -74,8 +77,14 @@ def _execute_remix(
     with sync_session() as s:
         user = get_or_ensure_user(s, user_id)
         try:
+            expire_stale_jobs(s)
+            if not job_is_running(s, job_id):
+                s.commit()
+                return
             if remix_kind == "similar_question":
-                gen_id = run_similar(s, user, item_id, int(params["count"]))
+                gen_id = run_similar(
+                    s, user, item_id, int(params["count"]), job_id=job_id
+                )
             elif remix_kind == "explainer_paper":
                 gen_id = run_explainer_paper(
                     s,
@@ -83,6 +92,7 @@ def _execute_remix(
                     item_id,
                     str(params["difficulty"]),
                     bool(params["include_figures"]),
+                    job_id=job_id,
                 )
             elif remix_kind == "knowledge_practice":
                 gen_id = run_practice(
@@ -92,26 +102,34 @@ def _execute_remix(
                     int(params["count"]),
                     str(params["difficulty"]),
                     bool(params["include_figures"]),
+                    job_id=job_id,
                 )
             else:
                 mark_failed(s, job_id, _MSG_GEN_FAILED)
                 s.commit()
+                return
+            if not job_is_running(s, job_id):
+                s.rollback()
                 return
             grp = s.scalar(
                 select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id)
             )
             if grp is None:
                 mark_failed(s, job_id, _MSG_GEN_FAILED)
-            else:
-                mark_succeeded(s, job_id, governance_group_id=grp.id)
+            elif not mark_succeeded(s, job_id, governance_group_id=grp.id):
+                s.rollback()
+                return
             s.commit()
         except RemixJobFailed as e:
+            s.rollback()
             mark_failed(s, job_id, e.message)
             s.commit()
         except RemixError as e:
+            s.rollback()
             mark_failed(s, job_id, e.message)
             s.commit()
         except Exception:
+            s.rollback()
             mark_failed(s, job_id, _MSG_GEN_FAILED)
             s.commit()
 
@@ -176,6 +194,7 @@ def get_remix_job(
         row = get_job(s, job_id)
         if row is None:
             raise HTTPException(404, "not found")
+        s.commit()
         return _remix_job_dto(row)
 
 
@@ -195,7 +214,10 @@ def remix_similar(
             raise HTTPException(e.status_code, e.message) from e
         if fail_if_running(s, item_id):
             raise HTTPException(409, MSG_BUSY)
-        job = create_running_job(s, source_item_id=item_id, remix_kind="similar_question")
+        try:
+            job = create_running_job(s, source_item_id=item_id, remix_kind="similar_question")
+        except RemixBusy as e:
+            raise HTTPException(409, e.message) from e
         s.commit()
         job_id = job.id
     params = {"count": body.count}
@@ -226,7 +248,10 @@ def remix_explainer_paper(
             raise HTTPException(e.status_code, e.message) from e
         if fail_if_running(s, item_id):
             raise HTTPException(409, MSG_BUSY)
-        job = create_running_job(s, source_item_id=item_id, remix_kind="explainer_paper")
+        try:
+            job = create_running_job(s, source_item_id=item_id, remix_kind="explainer_paper")
+        except RemixBusy as e:
+            raise HTTPException(409, e.message) from e
         s.commit()
         job_id = job.id
     params = {"difficulty": req.difficulty, "include_figures": req.include_figures}
@@ -254,7 +279,10 @@ def remix_practice(
             raise HTTPException(e.status_code, e.message) from e
         if fail_if_running(s, item_id):
             raise HTTPException(409, MSG_BUSY)
-        job = create_running_job(s, source_item_id=item_id, remix_kind="knowledge_practice")
+        try:
+            job = create_running_job(s, source_item_id=item_id, remix_kind="knowledge_practice")
+        except RemixBusy as e:
+            raise HTTPException(409, e.message) from e
         s.commit()
         job_id = job.id
     params = {

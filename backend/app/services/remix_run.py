@@ -8,11 +8,28 @@ from app.models.schemas import PracticeQuestion, PracticeSet
 from app.services.governance_kinds import KIND_KNOWLEDGE, KIND_PRACTICE_Q, KIND_STRUCTURED
 from app.services.paper_ai import generate_practice_set
 from app.services.question_bank_query import _paper_subject_grade, load_approved_bank_item
+from app.services.remix_jobs import MSG_TIMEOUT, job_is_running
 from app.services.remix_knowledge import knowledge_items_in_order
 from app.services.remix_persist import persist_practice_set
 from app.services.remix_text import content_fingerprint, extract_approach_text, stem_too_similar
 
 _FIGURE_MARKERS = ("如图", "如下图", "右图")
+_CANONICAL_QTYPE = {
+    "单选": "单选",
+    "单选题": "单选",
+    "选择": "单选",
+    "选择题": "单选",
+    "多选": "多选",
+    "多选题": "多选",
+    "填空": "填空",
+    "填空题": "填空",
+    "简答": "简答",
+    "简答题": "简答",
+    "解答": "简答",
+    "解答题": "简答",
+    "判断": "判断",
+    "判断题": "判断",
+}
 
 _MSG_NOT_APPROVED = "只能复刻已审核的内容"
 _MSG_WRONG_KIND = "请从对应的题目或说明发起"
@@ -48,6 +65,56 @@ def assert_kind(item: GovernanceItem, expected: str) -> None:
         raise RemixError(_MSG_WRONG_KIND, 409)
 
 
+def _canonical_qtype(raw: str | None) -> str | None:
+    t = (raw or "").strip()
+    if not t:
+        return None
+    if t in _CANONICAL_QTYPE:
+        return _CANONICAL_QTYPE[t]
+    if t.endswith("题") and t[:-1] in _CANONICAL_QTYPE:
+        return _CANONICAL_QTYPE[t[:-1]]
+    return None
+
+
+def _has_three_part_outline(outline: str | None) -> bool:
+    text = outline or ""
+    return all(tag in text for tag in ("【思路】", "【解答】", "【相关知识点】"))
+
+
+def _assert_generated_questions(
+    questions: list[PracticeQuestion],
+    *,
+    expected_n: int,
+    require_qtype: str | None = None,
+) -> None:
+    if len(questions) != expected_n:
+        raise RemixJobFailed(_MSG_GEN_FAILED)
+    want = _canonical_qtype(require_qtype) if require_qtype else None
+    for q in questions:
+        if not (q.stem or "").strip():
+            raise RemixJobFailed(_MSG_GEN_FAILED)
+        if not (q.answer_outline or "").strip() or not _has_three_part_outline(q.answer_outline):
+            raise RemixJobFailed(_MSG_GEN_FAILED)
+        if require_qtype:
+            got = _canonical_qtype(q.qtype)
+            if want and got != want:
+                raise RemixJobFailed(_MSG_GEN_FAILED)
+            if not want and (q.qtype or "").strip() != (require_qtype or "").strip():
+                raise RemixJobFailed(_MSG_GEN_FAILED)
+
+
+def _abort_if_job_expired(session: Session, job_id: str | None) -> None:
+    if not job_is_running(session, job_id):
+        raise RemixJobFailed(MSG_TIMEOUT)
+
+
+def practice_preview_stems(item: GovernanceItem) -> list[str]:
+    text = (item.preview_text or "").strip()
+    if not text:
+        return []
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
 def source_stems_for_kp(session: Session, paper_id: str, kp_key: str) -> list[str]:
     key = (kp_key or "").strip()
     if not key:
@@ -68,9 +135,35 @@ def _kp_name_and_summary(paper: ExamPaper, kp_key: str) -> tuple[str, str]:
     return kp_key, ""
 
 
-def _qa_wants_figures(qa: QuestionAsset) -> bool:
+def _paper_question_has_image(paper: ExamPaper | None, question_order: int) -> bool:
+    raw = paper.parsed_json if paper is not None else None
+    if not isinstance(raw, dict):
+        return False
+    for sec in raw.get("sections") or []:
+        if not isinstance(sec, dict):
+            continue
+        for q in sec.get("questions") or []:
+            if not isinstance(q, dict):
+                continue
+            try:
+                order = int(q.get("order_index") or 0)
+            except (TypeError, ValueError):
+                continue
+            if order != int(question_order):
+                continue
+            for b in q.get("blocks") or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "image_ref" and str(b.get("ref") or "").strip():
+                    return True
+    return False
+
+
+def _qa_wants_figures(qa: QuestionAsset, paper: ExamPaper | None = None) -> bool:
     text = (qa.stem or "") + "".join(qa.options_json or [])
-    return any(m in text for m in _FIGURE_MARKERS)
+    if any(m in text for m in _FIGURE_MARKERS):
+        return True
+    return _paper_question_has_image(paper, qa.question_order)
 
 
 def _grade_range(paper: ExamPaper, group: GovernanceGroup | None, qa: QuestionAsset | None) -> str:
@@ -84,18 +177,28 @@ def _reject_if_too_similar(
     *,
     stem: str,
     options: list[str] | None,
-    source_stem: str,
-    source_fp: str,
+    source_stem: str = "",
+    source_fp: str = "",
+    source_stems: list[str] | None = None,
     peer_stems: list[str],
-) -> None:
+    peer_fps: list[str],
+) -> str:
     fp = content_fingerprint(stem, options)
     if source_fp and fp == source_fp:
         raise RemixJobFailed(_MSG_TOO_SIMILAR)
-    if stem_too_similar(stem, source_stem):
+    if source_stem and stem_too_similar(stem, source_stem):
+        raise RemixJobFailed(_MSG_TOO_SIMILAR)
+    for ref in source_stems or []:
+        if not (ref or "").strip():
+            continue
+        if content_fingerprint(ref, None) == fp or stem_too_similar(stem, ref):
+            raise RemixJobFailed(_MSG_TOO_SIMILAR)
+    if fp in peer_fps:
         raise RemixJobFailed(_MSG_TOO_SIMILAR)
     for prev in peer_stems:
         if stem_too_similar(stem, prev):
             raise RemixJobFailed(_MSG_TOO_SIMILAR)
+    return fp
 
 
 def _display_title(subject: str, kp_name: str) -> str:
@@ -118,7 +221,13 @@ def validate_similar(session: Session, user: AppUser, item_id: str, count: int) 
         raise RemixError(_MSG_NEED_APPROACH, 400)
 
 
-def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> str:
+def run_similar(
+    session: Session,
+    user: AppUser,
+    item_id: str,
+    count: int,
+    job_id: str | None = None,
+) -> str:
     validate_similar(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_STRUCTURED)
@@ -140,12 +249,13 @@ def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> st
     grade_range = _grade_range(paper, group, qa)
     kp_key = keys[0]
     kp_name, kp_summary = _kp_name_and_summary(paper, kp_key)
-    include_figures = _qa_wants_figures(qa)
+    include_figures = _qa_wants_figures(qa, paper)
     qtype = (qa.qtype or "").strip()
+    canon = _canonical_qtype(qtype)
     extra = (
         f"【复刻锁】考法必须是：{approach}。"
         "禁止照抄原题，必须更换情景与数字。"
-        f"题型必须保持为：{qtype}。"
+        f"题型必须保持为：{canon or qtype}。"
     )
     practice = generate_practice_set(
         kp_name,
@@ -155,22 +265,26 @@ def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> st
         n=count,
         include_figures=include_figures,
         difficulty=(qa.difficulty or "medium"),
-        allowed_qtypes=[qtype] if qtype else None,
+        allowed_qtypes=[canon] if canon else ([qtype] if qtype else None),
         extra_instructions=extra,
     )
-    if len(practice.questions) != count:
-        raise RemixJobFailed(_MSG_GEN_FAILED)
+    _assert_generated_questions(
+        practice.questions, expected_n=count, require_qtype=qtype
+    )
     peer: list[str] = []
+    peer_fps: list[str] = []
     source_fp = qa.content_fingerprint or content_fingerprint(qa.stem, qa.options_json)
     for q in practice.questions:
-        _reject_if_too_similar(
+        fp = _reject_if_too_similar(
             stem=q.stem,
             options=q.options,
-            source_stem=qa.stem,
+            source_stem=qa.stem or "",
             source_fp=source_fp,
             peer_stems=peer,
+            peer_fps=peer_fps,
         )
         peer.append(q.stem)
+        peer_fps.append(fp)
     out = PracticeSet(
         knowledge_point_key=kp_key,
         knowledge_point_name=kp_name,
@@ -190,6 +304,7 @@ def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> st
             for i, q in enumerate(practice.questions, start=1)
         ],
     )
+    _abort_if_job_expired(session, job_id)
     return persist_practice_set(
         session,
         paper=paper,
@@ -230,6 +345,7 @@ def run_explainer_paper(
     item_id: str,
     difficulty: str,
     include_figures: bool,
+    job_id: str | None = None,
 ) -> str:
     validate_explainer_paper(session, user, item_id)
     item = load_approved_item(session, user, item_id)
@@ -247,6 +363,7 @@ def run_explainer_paper(
     merged: list[PracticeQuestion] = []
     kp_keys: list[str] = []
     accepted_stems: list[str] = []
+    accepted_fps: list[str] = []
     extra_line = "本题必须只考该考点，题面不得照抄原卷。"
     for kp in kps:
         key = (kp.key or "").strip()
@@ -263,17 +380,18 @@ def run_explainer_paper(
             difficulty=difficulty,
             extra_instructions=extra_line,
         )
-        if len(one.questions) != 1:
-            raise RemixJobFailed(_MSG_GEN_FAILED)
+        _assert_generated_questions(one.questions, expected_n=1)
         q = one.questions[0]
         refs = source_stems_for_kp(session, paper.id, key)
-        for ref in refs:
-            if stem_too_similar(q.stem, ref):
-                raise RemixJobFailed(_MSG_TOO_SIMILAR)
-        for prev in accepted_stems:
-            if stem_too_similar(q.stem, prev):
-                raise RemixJobFailed(_MSG_TOO_SIMILAR)
+        fp = _reject_if_too_similar(
+            stem=q.stem,
+            options=q.options,
+            source_stems=refs,
+            peer_stems=accepted_stems,
+            peer_fps=accepted_fps,
+        )
         accepted_stems.append(q.stem)
+        accepted_fps.append(fp)
         merged.append(
             PracticeQuestion(
                 order_index=len(merged) + 1,
@@ -294,6 +412,7 @@ def run_explainer_paper(
         knowledge_point_name=str(theme),
         questions=merged,
     )
+    _abort_if_job_expired(session, job_id)
     return persist_practice_set(
         session,
         paper=paper,
@@ -341,6 +460,7 @@ def run_practice(
     count: int,
     difficulty: str,
     include_figures: bool,
+    job_id: str | None = None,
 ) -> str:
     validate_practice(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
@@ -368,18 +488,20 @@ def run_practice(
         difficulty=difficulty,
         extra_instructions="题面不得照抄原卷，须换情景与数字。",
     )
-    if len(practice.questions) != count:
-        raise RemixJobFailed(_MSG_GEN_FAILED)
-    refs = source_stems_for_kp(session, paper.id, kp_key)
+    _assert_generated_questions(practice.questions, expected_n=count)
+    refs = practice_preview_stems(item)
     peer: list[str] = []
+    peer_fps: list[str] = []
     for q in practice.questions:
-        for ref in refs:
-            if stem_too_similar(q.stem, ref):
-                raise RemixJobFailed(_MSG_TOO_SIMILAR)
-        for prev in peer:
-            if stem_too_similar(q.stem, prev):
-                raise RemixJobFailed(_MSG_TOO_SIMILAR)
+        fp = _reject_if_too_similar(
+            stem=q.stem,
+            options=q.options,
+            source_stems=refs,
+            peer_stems=peer,
+            peer_fps=peer_fps,
+        )
         peer.append(q.stem)
+        peer_fps.append(fp)
     out = PracticeSet(
         knowledge_point_key=kp_key,
         knowledge_point_name=kp_name,
@@ -396,6 +518,7 @@ def run_practice(
             for i, q in enumerate(practice.questions, start=1)
         ],
     )
+    _abort_if_job_expired(session, job_id)
     return persist_practice_set(
         session,
         paper=paper,

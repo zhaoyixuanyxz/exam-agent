@@ -211,6 +211,12 @@ def apply_sqlite_remix_jobs(connection: Connection) -> None:
             """
         )
     )
+    connection.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_remix_jobs_running_item "
+            "ON remix_jobs(source_item_id) WHERE status = 'running'"
+        )
+    )
 
 
 def apply_sqlite_edu_policy_tables(connection: Connection) -> None:

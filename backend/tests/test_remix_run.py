@@ -355,3 +355,201 @@ def test_practice_single_kp_count_two():
         assert snap.get("include_figures") is False
         assert snap.get("knowledge_point_keys") == ["kp_a"]
         assert snap.get("source_kind") == "practice_questions"
+
+
+def test_similar_rejects_wrong_qtype_or_thin_outline():
+    with TestClient(app) as client:
+        _, _, item_id, _ = _approved_structured(client)
+
+        def fake_wrong_type(*args, **kwargs):
+            return PracticeSet(
+                knowledge_point_key="kp_a",
+                knowledge_point_name="A",
+                questions=[
+                    PracticeQuestion(
+                        order_index=1,
+                        qtype="简答",
+                        stem=f"另题型@{uuid.uuid4().hex[:8]}",
+                        options=[],
+                        answer_outline="【思路】x\n【解答】y\n【相关知识点】z",
+                    )
+                ],
+            )
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_wrong_type):
+            with sync_session() as s:
+                user = _default_user(s)
+                with pytest.raises(RemixJobFailed) as exc:
+                    run_similar(s, user, item_id, count=1)
+                assert exc.value.message == "生成失败，未入库"
+
+        def fake_thin(*args, **kwargs):
+            return PracticeSet(
+                knowledge_point_key="kp_a",
+                knowledge_point_name="A",
+                questions=[
+                    PracticeQuestion(
+                        order_index=1,
+                        qtype="填空",
+                        stem=f"无三段@{uuid.uuid4().hex[:8]}",
+                        options=[],
+                        answer_outline="答案是 3",
+                    )
+                ],
+            )
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_thin):
+            with sync_session() as s:
+                user = _default_user(s)
+                with pytest.raises(RemixJobFailed) as exc:
+                    run_similar(s, user, item_id, count=1)
+                assert exc.value.message == "生成失败，未入库"
+
+
+def test_similar_figures_from_image_ref_block():
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        parsed = {
+            "title": "t",
+            "sections": [{
+                "title": "一",
+                "questions": [{
+                    "order_index": 1,
+                    "qtype": "填空",
+                    "stem": "读图填空无如图字样",
+                    "options": [],
+                    "blocks": [{"type": "image_ref", "ref": "figs/a.png"}],
+                    "explanation": "【思路】先读图\n【解答】4\n【相关知识点】函数",
+                }],
+            }],
+        }
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid,
+                source_type="test",
+                display_name="图卷",
+                structured_confirm_status="confirmed",
+                structured_version=1,
+                parsed_json=parsed,
+                alignment_json={"subject": "数学", "grade_min": "初二", "grade_max": "初二"},
+                knowledge_analysis_json=_kp_analysis(("kp_a", "考点A")),
+            )
+            s.add(p)
+            s.commit()
+            pid = p.id
+        rebuild_question_assets_for_paper_id(pid)
+        with sync_session() as s:
+            p = s.get(ExamPaper, pid)
+            gid = sync_structured_group(s, paper=p)
+            qa = s.scalar(
+                select(QuestionAsset).where(
+                    QuestionAsset.paper_id == pid, QuestionAsset.question_order == 1
+                )
+            )
+            qa.explanation = "【思路】先读图\n【解答】4\n【相关知识点】函数"
+            qa.knowledge_point_keys_json = ["kp_a"]
+            qa.difficulty = "medium"
+            s.add(qa)
+            item = s.scalar(
+                select(GovernanceItem).where(
+                    GovernanceItem.group_id == gid, GovernanceItem.question_asset_id == qa.id
+                )
+            )
+            approve_item(s, item_id=item.id)
+            s.commit()
+            item_id = item.id
+        captured = {}
+
+        def fake_gen(*args, **kwargs):
+            captured["include_figures"] = kwargs.get("include_figures")
+            return _questions(1, "配图题")
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen), patch(
+            "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+        ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+            with sync_session() as s:
+                user = _default_user(s)
+                run_similar(s, user, item_id, count=1)
+                s.commit()
+        assert captured.get("include_figures") is True
+
+
+def test_practice_does_not_compare_exam_stems_when_preview_empty():
+    with TestClient(app) as client:
+        cid, pid, _, _ = _approved_structured(client, stem="来源题干独一无二")
+        with sync_session() as s:
+            p = s.get(ExamPaper, pid)
+            art = Artifact(paper_id=p.id, kind="pdf_question", path="/tmp/q.pdf", knowledge_point_key="kp_a")
+            s.add(art)
+            s.flush()
+            gid = record_chat_generation(
+                s,
+                paper=p,
+                generation_id=f"gen-practice-{uuid.uuid4().hex[:12]}",
+                artifacts=[art],
+                intended_kinds=(KIND_PRACTICE_Q,),
+                knowledge_point_key="kp_a",
+                snapshot={},
+            )
+            approve_group(s, group_id=gid)
+            iid = next(
+                i.id
+                for i in s.scalars(select(GovernanceItem).where(GovernanceItem.group_id == gid))
+                if i.kind == KIND_PRACTICE_Q
+            )
+            s.commit()
+
+        def fake_gen(*args, **kwargs):
+            return PracticeSet(
+                knowledge_point_key="kp_a",
+                knowledge_point_name="考点A",
+                questions=[
+                    PracticeQuestion(
+                        order_index=1,
+                        qtype="填空",
+                        stem="来源题干独一无二",
+                        options=[],
+                        answer_outline="【思路】x\n【解答】y\n【相关知识点】z",
+                    )
+                ],
+            )
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen), patch(
+            "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+        ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+            with sync_session() as s:
+                user = _default_user(s)
+                gen_id = run_practice(s, user, iid, count=1, difficulty="medium", include_figures=False)
+                s.commit()
+        assert gen_id
+
+
+def test_practice_compares_preview_stems():
+    with TestClient(app) as client:
+        _, iid = _approved_practice(client, kp_key="kp_a")
+        with sync_session() as s:
+            item = s.get(GovernanceItem, iid)
+            item.preview_text = "预览里的原练习题干甲"
+            s.commit()
+
+        def fake_gen(*args, **kwargs):
+            return PracticeSet(
+                knowledge_point_key="kp_a",
+                knowledge_point_name="考点A",
+                questions=[
+                    PracticeQuestion(
+                        order_index=1,
+                        qtype="填空",
+                        stem="预览里的原练习题干甲",
+                        options=[],
+                        answer_outline="【思路】x\n【解答】y\n【相关知识点】z",
+                    )
+                ],
+            )
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen):
+            with sync_session() as s:
+                user = _default_user(s)
+                with pytest.raises(RemixJobFailed) as exc:
+                    run_practice(s, user, iid, count=1, difficulty="medium", include_figures=False)
+                assert exc.value.message == "与来源题过于接近，未入库"
