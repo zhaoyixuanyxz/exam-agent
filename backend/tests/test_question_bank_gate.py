@@ -5,7 +5,7 @@ from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
 from app.db.sync_session import sync_session
 from app.main import app
 from app.services.governance_intake import record_chat_generation
-from app.services.governance_kinds import KIND_PRACTICE_Q
+from app.services.governance_kinds import KIND_PRACTICE_Q, KIND_STRUCTURED
 from app.services.governance_review import approve_group, approve_item
 
 
@@ -143,8 +143,15 @@ def test_patch_rejects_review_status_and_requires_approved_item():
         cid, pid = _confirmed_paper(client, n=1)
         client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
         with sync_session() as s:
-            item = s.scalars(select(GovernanceItem)).first()
-            iid = item.id
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            assert iid is not None
         bad = client.patch(f"/api/question-bank/{iid}", json={"review_status": "approved"})
         assert bad.status_code in (400, 404)
         with sync_session() as s:

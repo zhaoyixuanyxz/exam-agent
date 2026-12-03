@@ -19,7 +19,7 @@ def test_governance_tables_exist():
                 text(
                     "INSERT INTO governance_groups "
                     "(id, source, status, conversation_id, paper_id, generation_id) "
-                    "VALUES ('g1','chat_generation','pending_review','c1','p1','gen-1')"
+                    "VALUES ('g1','chat_generation','pending_review','c1','p1','gen-schema-smoke')"
                 )
             )
             s.commit()

@@ -51,6 +51,7 @@ select = ["E", "F", "I", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--basetemp=tests/.pytest_tmp"
 markers = [
     "katex: 需 Playwright+Chromium 与网络（CDN KaTeX），默认 CI 跳过",
 ]
