@@ -201,6 +201,7 @@ def build_practice_system_prompt(
     include_figures: bool,
     no_fig_rule: str,
     paper_ctx: str,
+    extra_instructions: str = "",
 ) -> str:
     """组装练习题生成的 system prompt（供测试快照与 _one_batch 共用）。"""
     style_block = practice_style_prompt_block(subject, difficulty, grade_range=grade_range)
@@ -241,6 +242,7 @@ def build_practice_system_prompt(
             "角度须写 $90^\\\\circ$ 或 $90^{\\\\circ}$，禁止写 ^\\\\wedge\\\\circ；分式与根式须写完整如 $\\\\frac{\\\\sqrt{2}}{2}$，勿输出裸 frac 与空根号。"
             "若总输出可能超长，优先保证每题解析完整，可适当减少 figure 复杂度，勿为凑图牺牲解析。"
         )
+        + (f"\n{extra_instructions}" if extra_instructions else "")
         + f"\n{_JSON_ONLY}\n{_PRACTICE_SCHEMA}"
         + paper_ctx
     )
@@ -258,6 +260,7 @@ def generate_practice_set(
     original_figure_hint: str | None = None,
     difficulty: str = "medium",
     allowed_qtypes: list[str] | None = None,
+    extra_instructions: str = "",
 ) -> PracticeSet:
     _practice_max_tokens = settings.effective_practice_max_output_tokens
     _practice_temperature = difficulty_temperature(difficulty)
@@ -302,6 +305,7 @@ def generate_practice_set(
             include_figures=include_figures,
             no_fig_rule=no_fig_rule,
             paper_ctx=paper_ctx,
+            extra_instructions=extra_instructions,
         )
         human = (
             f"科目：{subject}；年级范围：{grade_range}\n"
