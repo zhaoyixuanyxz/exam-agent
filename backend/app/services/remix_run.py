@@ -104,7 +104,7 @@ def _display_title(subject: str, kp_name: str) -> str:
 
 def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> str:
     if count < 1 or count > 10:
-        raise RemixError("题数须在 1 到 10 之间", 400)
+        raise RemixError(_MSG_GEN_FAILED, 400)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_STRUCTURED)
     qa = session.get(QuestionAsset, item.question_asset_id) if item.question_asset_id else None
@@ -183,8 +183,15 @@ def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> st
         snapshot={
             "remix_kind": "similar_question",
             "source_item_id": item_id,
+            "source_kind": KIND_STRUCTURED,
             "approach_text": approach,
+            "knowledge_point_keys": [kp_key],
             "count": count,
+            "difficulty": (qa.difficulty or "medium"),
+            "qtype": qtype,
+            "include_figures": include_figures,
+            "subject_label": subject,
+            "grade_label": grade_range,
         },
         display_title=_display_title(subject, kp_name),
     )
@@ -211,6 +218,7 @@ def run_explainer_paper(
     grade_range = _grade_range(paper, group, None)
     merged: list[PracticeQuestion] = []
     kp_keys: list[str] = []
+    accepted_stems: list[str] = []
     extra_line = "本题必须只考该考点，题面不得照抄原卷。"
     for kp in kps:
         key = (kp.key or "").strip()
@@ -231,13 +239,13 @@ def run_explainer_paper(
             raise RemixJobFailed(_MSG_GEN_FAILED)
         q = one.questions[0]
         refs = source_stems_for_kp(session, paper.id, key)
-        peer: list[str] = []
         for ref in refs:
             if stem_too_similar(q.stem, ref):
                 raise RemixJobFailed(_MSG_TOO_SIMILAR)
-        for prev in peer:
+        for prev in accepted_stems:
             if stem_too_similar(q.stem, prev):
                 raise RemixJobFailed(_MSG_TOO_SIMILAR)
+        accepted_stems.append(q.stem)
         merged.append(
             PracticeQuestion(
                 order_index=len(merged) + 1,
@@ -266,18 +274,30 @@ def run_explainer_paper(
         snapshot={
             "remix_kind": "explainer_paper",
             "source_item_id": item_id,
+            "source_kind": KIND_KNOWLEDGE,
+            "approach_text": "",
             "knowledge_point_keys": kp_keys,
             "count": n,
             "difficulty": difficulty,
+            "qtype": "",
             "include_figures": include_figures,
+            "subject_label": subject,
+            "grade_label": grade_range,
         },
         display_title=f"{subject} · {theme} · 复刻练习",
     )
 
 
-def run_practice(session: Session, user: AppUser, item_id: str, count: int) -> str:
+def run_practice(
+    session: Session,
+    user: AppUser,
+    item_id: str,
+    count: int,
+    difficulty: str,
+    include_figures: bool,
+) -> str:
     if count < 1 or count > 10:
-        raise RemixError("题数须在 1 到 10 之间", 400)
+        raise RemixError(_MSG_GEN_FAILED, 400)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_PRACTICE_Q)
     group = session.get(GovernanceGroup, item.group_id)
@@ -299,8 +319,8 @@ def run_practice(session: Session, user: AppUser, item_id: str, count: int) -> s
         subject,
         grade_range,
         n=count,
-        include_figures=True,
-        difficulty="medium",
+        include_figures=include_figures,
+        difficulty=difficulty,
         extra_instructions="题面不得照抄原卷，须换情景与数字。",
     )
     if len(practice.questions) != count:
@@ -339,7 +359,15 @@ def run_practice(session: Session, user: AppUser, item_id: str, count: int) -> s
         snapshot={
             "remix_kind": "knowledge_practice",
             "source_item_id": item_id,
+            "source_kind": KIND_PRACTICE_Q,
+            "approach_text": "",
+            "knowledge_point_keys": [kp_key],
             "count": count,
+            "difficulty": difficulty,
+            "qtype": "",
+            "include_figures": include_figures,
+            "subject_label": subject,
+            "grade_label": grade_range,
         },
         display_title=_display_title(subject, kp_name),
     )

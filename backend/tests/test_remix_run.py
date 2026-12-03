@@ -281,7 +281,7 @@ def test_explainer_two_kps_calls_generate_twice():
                     PracticeQuestion(
                         order_index=1,
                         qtype="填空",
-                        stem=f"整卷题{len(calls)}独特",
+                        stem=f"整卷题{len(calls)}独特@{uuid.uuid4().hex[:8]}",
                         options=[],
                         answer_outline="【思路】a\n【解答】b\n【相关知识点】c",
                     )
@@ -293,9 +293,15 @@ def test_explainer_two_kps_calls_generate_twice():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                run_explainer_paper(s, user, iid, difficulty="medium", include_figures=False)
+                gen_id = run_explainer_paper(s, user, iid, difficulty="medium", include_figures=False)
                 s.commit()
+                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         assert len(calls) == 2
+        assert g.knowledge_point_key is None
+        snap = g.config_snapshot_json or {}
+        assert snap.get("source_kind") == "knowledge_explainer"
+        assert snap.get("knowledge_point_keys") == ["kp_a", "kp_b"]
+        assert snap.get("include_figures") is False
         assert all(c[1] == 1 for c in calls)
         assert "本题必须只考该考点" in calls[0][2]
 
@@ -316,7 +322,7 @@ def test_practice_multi_kp_group_rejected():
         with sync_session() as s:
             user = _default_user(s)
             with pytest.raises(RemixError) as exc:
-                run_practice(s, user, iid, count=2)
+                run_practice(s, user, iid, count=2, difficulty="medium", include_figures=False)
             assert exc.value.message == "这份卷包含多个考点，请从考点说明整卷重出"
             assert exc.value.status_code == 409
 
@@ -328,6 +334,8 @@ def test_practice_single_kp_count_two():
 
         def fake_gen(name, summary, subject, grade_range, n=10, **kwargs):
             captured["n"] = n
+            captured["difficulty"] = kwargs.get("difficulty")
+            captured["include_figures"] = kwargs.get("include_figures")
             return _questions(n, "练习")
 
         with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen), patch(
@@ -335,8 +343,15 @@ def test_practice_single_kp_count_two():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_practice(s, user, iid, count=2)
+                gen_id = run_practice(s, user, iid, count=2, difficulty="hard", include_figures=False)
                 s.commit()
                 g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         assert captured["n"] == 2
+        assert captured.get("difficulty") == "hard"
+        assert captured.get("include_figures") is False
         assert g.knowledge_point_key == "kp_a"
+        snap = g.config_snapshot_json or {}
+        assert snap.get("difficulty") == "hard"
+        assert snap.get("include_figures") is False
+        assert snap.get("knowledge_point_keys") == ["kp_a"]
+        assert snap.get("source_kind") == "practice_questions"
