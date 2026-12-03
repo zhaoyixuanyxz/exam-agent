@@ -245,3 +245,38 @@ def test_backfill_assets_and_artifacts_pending():
             assert gchat is not None
         bank = client.get("/api/question-bank", params={"conversation_id": cid})
         assert bank.json()["total"] == 0
+
+
+def test_practice_intake_allows_empty_kp(tmp_path):
+    from app.agent.tools import commit_practice_artifacts
+
+    q = tmp_path / "q.pdf"
+    a = tmp_path / "a.pdf"
+    q.write_bytes(b"%PDF")
+    a.write_bytes(b"%PDF")
+    with TestClient(app):
+        with sync_session() as s:
+            p = ExamPaper(conversation_id="c-empty-kp", source_type="test")
+            s.add(p)
+            s.commit()
+            s.refresh(p)
+            gid = commit_practice_artifacts(
+                s,
+                paper=p,
+                knowledge_point_key=None,
+                question_path=q,
+                answer_path=a,
+                output_mode="questions_and_answers",
+                display_q="练习",
+                display_a="答案",
+                source_tool="bank_remix",
+                snapshot={"remix_kind": "explainer_paper"},
+            )
+            s.commit()
+            g = s.scalar(
+                select(GovernanceGroup).where(GovernanceGroup.generation_id == gid)
+            )
+            assert g is not None
+            assert g.knowledge_point_key is None
+            arts = list(s.scalars(select(Artifact).where(Artifact.paper_id == p.id)))
+            assert all(x.knowledge_point_key is None for x in arts)

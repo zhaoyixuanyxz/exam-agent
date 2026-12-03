@@ -151,7 +151,7 @@ def commit_practice_artifacts(
     session: Session,
     *,
     paper: ExamPaper,
-    knowledge_point_key: str,
+    knowledge_point_key: str | None,
     question_path: Path,
     answer_path: Path | None,
     output_mode: str,
@@ -164,6 +164,7 @@ def commit_practice_artifacts(
     """Persist practice PDF paths as artifacts and enqueue governance intake."""
     if not question_path.is_file():
         raise ValueError("question PDF missing")
+    kp = (knowledge_point_key or "").strip() or None
     gid = (generation_id or "").strip() or str(uuid.uuid4())
     snap = dict(snapshot or {})
     snap["generation_id"] = gid
@@ -173,7 +174,7 @@ def commit_practice_artifacts(
         paper_id=paper.id,
         kind="pdf_question",
         path=question_path.as_posix(),
-        knowledge_point_key=knowledge_point_key,
+        knowledge_point_key=kp,
         display_name=display_q,
         source_tool=source_tool,
         output_mode=om,
@@ -186,7 +187,7 @@ def commit_practice_artifacts(
             paper_id=paper.id,
             kind="pdf_answer",
             path=answer_path.as_posix(),
-            knowledge_point_key=knowledge_point_key,
+            knowledge_point_key=kp,
             display_name=display_a,
             source_tool=source_tool,
             output_mode=om,
@@ -201,7 +202,7 @@ def commit_practice_artifacts(
         generation_id=gid,
         artifacts=arts,
         intended_kinds=(KIND_PRACTICE_Q, KIND_PRACTICE_A),
-        knowledge_point_key=knowledge_point_key,
+        knowledge_point_key=kp,
         snapshot=snap,
     )
     return gid
