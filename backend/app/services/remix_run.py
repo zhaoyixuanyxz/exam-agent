@@ -102,9 +102,24 @@ def _display_title(subject: str, kp_name: str) -> str:
     return f"{subject} · {kp_name} · 复刻练习"
 
 
-def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> str:
+def validate_similar(session: Session, user: AppUser, item_id: str, count: int) -> None:
     if count < 1 or count > 10:
         raise RemixError(_MSG_GEN_FAILED, 400)
+    item = load_approved_item(session, user, item_id)
+    assert_kind(item, KIND_STRUCTURED)
+    qa = session.get(QuestionAsset, item.question_asset_id) if item.question_asset_id else None
+    if qa is None:
+        raise RemixError(_MSG_NOT_APPROVED, 409)
+    keys = [k for k in (qa.knowledge_point_keys_json or []) if (k or "").strip()]
+    if not keys:
+        raise RemixError(_MSG_NEED_KP, 400)
+    approach = extract_approach_text(qa.explanation)
+    if not approach:
+        raise RemixError(_MSG_NEED_APPROACH, 400)
+
+
+def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> str:
+    validate_similar(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_STRUCTURED)
     qa = session.get(QuestionAsset, item.question_asset_id) if item.question_asset_id else None
@@ -197,6 +212,18 @@ def run_similar(session: Session, user: AppUser, item_id: str, count: int) -> st
     )
 
 
+def validate_explainer_paper(session: Session, user: AppUser, item_id: str) -> None:
+    item = load_approved_item(session, user, item_id)
+    assert_kind(item, KIND_KNOWLEDGE)
+    group = session.get(GovernanceGroup, item.group_id)
+    paper = session.get(ExamPaper, group.paper_id) if group else None
+    if paper is None:
+        raise RemixError(_MSG_NOT_APPROVED, 409)
+    kps = knowledge_items_in_order(paper)
+    if not kps:
+        raise RemixError(_MSG_NEED_KP, 400)
+
+
 def run_explainer_paper(
     session: Session,
     user: AppUser,
@@ -204,6 +231,7 @@ def run_explainer_paper(
     difficulty: str,
     include_figures: bool,
 ) -> str:
+    validate_explainer_paper(session, user, item_id)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_KNOWLEDGE)
     group = session.get(GovernanceGroup, item.group_id)
@@ -288,6 +316,24 @@ def run_explainer_paper(
     )
 
 
+def validate_practice(
+    session: Session, user: AppUser, item_id: str, count: int
+) -> None:
+    if count < 1 or count > 10:
+        raise RemixError(_MSG_GEN_FAILED, 400)
+    item = load_approved_item(session, user, item_id)
+    assert_kind(item, KIND_PRACTICE_Q)
+    group = session.get(GovernanceGroup, item.group_id)
+    if group is None:
+        raise RemixError(_MSG_NOT_APPROVED, 409)
+    kp_key = (group.knowledge_point_key or "").strip()
+    if not kp_key:
+        raise RemixError(_MSG_MULTI_KP_PRACTICE, 409)
+    paper = session.get(ExamPaper, group.paper_id)
+    if paper is None:
+        raise RemixError(_MSG_NOT_APPROVED, 409)
+
+
 def run_practice(
     session: Session,
     user: AppUser,
@@ -296,8 +342,7 @@ def run_practice(
     difficulty: str,
     include_figures: bool,
 ) -> str:
-    if count < 1 or count > 10:
-        raise RemixError(_MSG_GEN_FAILED, 400)
+    validate_practice(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_PRACTICE_Q)
     group = session.get(GovernanceGroup, item.group_id)

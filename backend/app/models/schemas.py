@@ -1276,6 +1276,35 @@ class QuestionBankListResponse(BaseModel):
     page_size: int = 20
 
 
+class RemixSimilarRequest(BaseModel):
+    count: int = Field(3, ge=1, le=10)
+
+
+class RemixExplainerRequest(BaseModel):
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    include_figures: bool = True
+    count: int | None = None
+
+    @model_validator(mode="after")
+    def no_count(self) -> Self:
+        if self.count is not None:
+            raise ValueError("题数由考点个数决定，不能手改")
+        return self
+
+
+class RemixPracticeRequest(BaseModel):
+    count: int = Field(5, ge=1, le=10)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    include_figures: bool = True
+
+
+class RemixJobDTO(BaseModel):
+    job_id: str
+    status: str
+    governance_group_id: str | None = None
+    message: str | None = None
+
+
 class KnowledgePointCanonicalDTO(BaseModel):
     id: str
     standard_key: str

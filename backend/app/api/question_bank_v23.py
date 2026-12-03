@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Header, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Header, Query
+from sqlalchemy import select
 
 from app.api.deps import get_or_ensure_user
-from app.db.models import AppUser
+from app.db.models import AppUser, GovernanceGroup, RemixJob
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
@@ -15,6 +16,26 @@ from app.models.schemas import (
     QuestionAssetDTO,
     QuestionAssetPatchRequest,
     QuestionBankListResponse,
+    RemixExplainerRequest,
+    RemixJobDTO,
+    RemixPracticeRequest,
+    RemixSimilarRequest,
+)
+from app.services.remix_jobs import (
+    MSG_BUSY,
+    create_running_job,
+    fail_if_running,
+    get_job,
+)
+from app.services.remix_run import (
+    RemixError,
+    RemixJobFailed,
+    run_explainer_paper,
+    run_practice,
+    run_similar,
+    validate_explainer_paper,
+    validate_practice,
+    validate_similar,
 )
 from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.governance_kinds import BANK_KINDS, KIND_STRUCTURED
@@ -24,11 +45,75 @@ from app.services.question_bank_query import (
     question_asset_to_dto,
 )
 from app.db.models import QuestionAsset
-from app.services.governance_kinds import KIND_STRUCTURED
 from app.services.question_bank_query import load_approved_bank_item
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
+
+_MSG_GEN_FAILED = "生成失败，未入库"
+
+
+def _remix_job_dto(row: RemixJob) -> RemixJobDTO:
+    return RemixJobDTO(
+        job_id=row.id,
+        status=row.status,
+        governance_group_id=row.governance_group_id,
+        message=row.message,
+    )
+
+
+def _execute_remix(
+    job_id: str,
+    user_id: str,
+    remix_kind: str,
+    item_id: str,
+    params: dict[str, Any],
+) -> None:
+    from app.services.remix_jobs import mark_failed, mark_succeeded
+
+    with sync_session() as s:
+        user = get_or_ensure_user(s, user_id)
+        try:
+            if remix_kind == "similar_question":
+                gen_id = run_similar(s, user, item_id, int(params["count"]))
+            elif remix_kind == "explainer_paper":
+                gen_id = run_explainer_paper(
+                    s,
+                    user,
+                    item_id,
+                    str(params["difficulty"]),
+                    bool(params["include_figures"]),
+                )
+            elif remix_kind == "knowledge_practice":
+                gen_id = run_practice(
+                    s,
+                    user,
+                    item_id,
+                    int(params["count"]),
+                    str(params["difficulty"]),
+                    bool(params["include_figures"]),
+                )
+            else:
+                mark_failed(s, job_id, _MSG_GEN_FAILED)
+                s.commit()
+                return
+            grp = s.scalar(
+                select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id)
+            )
+            if grp is None:
+                mark_failed(s, job_id, _MSG_GEN_FAILED)
+            else:
+                mark_succeeded(s, job_id, governance_group_id=grp.id)
+            s.commit()
+        except RemixJobFailed as e:
+            mark_failed(s, job_id, e.message)
+            s.commit()
+        except RemixError as e:
+            mark_failed(s, job_id, e.message)
+            s.commit()
+        except Exception:
+            mark_failed(s, job_id, _MSG_GEN_FAILED)
+            s.commit()
 
 
 @router.get("/question-bank", response_model=QuestionBankListResponse)
@@ -78,6 +163,110 @@ def get_question_bank(
         )
     return QuestionBankListResponse(
         items=items, total=total, page=page, page_size=page_size
+    )
+
+
+@router.get("/question-bank/remix-jobs/{job_id}", response_model=RemixJobDTO)
+def get_remix_job(
+    job_id: str,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> RemixJobDTO:
+    _ = x_user_id
+    with sync_session() as s:
+        row = get_job(s, job_id)
+        if row is None:
+            raise HTTPException(404, "not found")
+        return _remix_job_dto(row)
+
+
+@router.post("/question-bank/{item_id}/remix-similar", response_model=RemixJobDTO)
+def remix_similar(
+    item_id: str,
+    body: RemixSimilarRequest,
+    background_tasks: BackgroundTasks,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> RemixJobDTO:
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    with sync_session() as s:
+        user = get_or_ensure_user(s, uid)
+        try:
+            validate_similar(s, user, item_id, body.count)
+        except RemixError as e:
+            raise HTTPException(e.status_code, e.message) from e
+        if fail_if_running(s, item_id):
+            raise HTTPException(409, MSG_BUSY)
+        job = create_running_job(s, source_item_id=item_id, remix_kind="similar_question")
+        s.commit()
+        job_id = job.id
+    params = {"count": body.count}
+    background_tasks.add_task(_execute_remix, job_id, uid, "similar_question", item_id, params)
+    return RemixJobDTO(
+        job_id=job_id, status="running", governance_group_id=None, message=None
+    )
+
+
+@router.post(
+    "/question-bank/{item_id}/remix-explainer-paper", response_model=RemixJobDTO
+)
+def remix_explainer_paper(
+    item_id: str,
+    body: dict[str, Any],
+    background_tasks: BackgroundTasks,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> RemixJobDTO:
+    if "count" in body:
+        raise HTTPException(400, "题数由考点个数决定，不能手改")
+    req = RemixExplainerRequest.model_validate(body)
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    with sync_session() as s:
+        user = get_or_ensure_user(s, uid)
+        try:
+            validate_explainer_paper(s, user, item_id)
+        except RemixError as e:
+            raise HTTPException(e.status_code, e.message) from e
+        if fail_if_running(s, item_id):
+            raise HTTPException(409, MSG_BUSY)
+        job = create_running_job(s, source_item_id=item_id, remix_kind="explainer_paper")
+        s.commit()
+        job_id = job.id
+    params = {"difficulty": req.difficulty, "include_figures": req.include_figures}
+    background_tasks.add_task(
+        _execute_remix, job_id, uid, "explainer_paper", item_id, params
+    )
+    return RemixJobDTO(
+        job_id=job_id, status="running", governance_group_id=None, message=None
+    )
+
+
+@router.post("/question-bank/{item_id}/remix-practice", response_model=RemixJobDTO)
+def remix_practice(
+    item_id: str,
+    body: RemixPracticeRequest,
+    background_tasks: BackgroundTasks,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> RemixJobDTO:
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    with sync_session() as s:
+        user = get_or_ensure_user(s, uid)
+        try:
+            validate_practice(s, user, item_id, body.count)
+        except RemixError as e:
+            raise HTTPException(e.status_code, e.message) from e
+        if fail_if_running(s, item_id):
+            raise HTTPException(409, MSG_BUSY)
+        job = create_running_job(s, source_item_id=item_id, remix_kind="knowledge_practice")
+        s.commit()
+        job_id = job.id
+    params = {
+        "count": body.count,
+        "difficulty": body.difficulty,
+        "include_figures": body.include_figures,
+    }
+    background_tasks.add_task(
+        _execute_remix, job_id, uid, "knowledge_practice", item_id, params
+    )
+    return RemixJobDTO(
+        job_id=job_id, status="running", governance_group_id=None, message=None
     )
 
 
