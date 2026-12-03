@@ -31,9 +31,6 @@ async def init_db(db_engine: AsyncEngine | None = None) -> None:
         await conn.run_sync(apply_sqlite_artifact_v21_columns)
         await conn.run_sync(apply_sqlite_question_assets_v23_columns)
         await conn.run_sync(apply_sqlite_exam_paper_anthology_split_status)
-        await conn.run_sync(apply_sqlite_governance_tables)
-        await conn.run_sync(apply_sqlite_remix_jobs)
-        await conn.run_sync(apply_sqlite_edu_policy_tables)
     await ensure_v23_seed_data(eng)
     with sync_session() as s:
         backfill_legacy_governance(s)

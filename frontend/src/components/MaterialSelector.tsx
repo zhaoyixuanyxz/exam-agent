@@ -26,6 +26,13 @@ function shortId(id: string) {
   return id.length >= 8 ? id.slice(0, 8) : id;
 }
 
+function anthologyBadge(p: PaperListItem) {
+  const st = p.anthology_split_status ?? "none";
+  if (st === "done") return " · 合订·已切开";
+  if (st === "needed") return " · 待分套";
+  return "";
+}
+
 function displayLabel(p: PaperListItem) {
   if (p.display_name && p.display_name.trim()) return p.display_name.trim();
   if (p.raw_path) {
@@ -104,7 +111,8 @@ export function MaterialSelector({
           >
             {papers.map((p) => (
               <option key={p.id} value={p.id}>
-                {displayLabel(p)} ({shortId(p.id)}…)
+                {displayLabel(p)}
+                {anthologyBadge(p)} ({shortId(p.id)}…)
               </option>
             ))}
           </select>

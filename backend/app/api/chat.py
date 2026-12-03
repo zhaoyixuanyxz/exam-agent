@@ -707,6 +707,7 @@ async def list_conversation_papers(
                 "last_practice_config": p.last_practice_config_json
                 if isinstance(p.last_practice_config_json, dict)
                 else None,
+                "anthology_split_status": getattr(p, "anthology_split_status", None) or "none",
             }
             for p in papers
         ]
@@ -770,9 +771,9 @@ async def get_paper_structured(
             )
         except Exception:
             point_rows = []
-    anoms = list_anomalies(p.parsed_json)
+    anomalies = list_anomalies(p.parsed_json)
     st_anth = (getattr(p, "anthology_split_status", None) or "none").strip() or "none"
-    if st_anth == "none" and any("order_index 重复" in a for a in anoms):
+    if st_anth == "none" and any("order_index 重复" in a for a in anomalies):
         p.anthology_split_status = "needed"
         await session.commit()
         st_anth = "needed"
@@ -790,7 +791,7 @@ async def get_paper_structured(
         else None,
         "parsed_json": p.parsed_json,
         "summary": summary,
-        "anomalies": anoms,
+        "anomalies": anomalies,
         "question_knowledge": point_rows,
         "alignment_json": p.alignment_json,
     }

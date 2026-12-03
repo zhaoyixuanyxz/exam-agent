@@ -72,6 +72,10 @@ function parsePageRanges(s: string): number[][] | null {
   return out.length ? out : null;
 }
 
+function formatRangesFromApi(ranges: number[][]): string {
+  return ranges.map(([a, b]) => `${a}-${b}`).join(", ");
+}
+
 export function Chat({
   conversationId,
   onConversationActivity,
@@ -99,6 +103,7 @@ export function Chat({
   const [splitNote, setSplitNote] = useState<string | null>(null);
   const [uncoveredHint, setUncoveredHint] = useState<string | null>(null);
   const autoSuggestForRef = useRef<string | null>(null);
+  const suggestLoadedForRef = useRef<string | null>(null);
   const [practiceConfig, setPracticeConfig] = useState<PracticeGenerateConfig>(() => ({
     ...defaultPracticeConfig,
   }));
@@ -332,6 +337,40 @@ export function Chat({
     }
     return pdf[0] ?? null;
   }, [papers, job.streamPaperId, targetPaperId]);
+
+  const fetchSuggestPrefill = useCallback(
+    async (paperId: string) => {
+      const sgg = await fetch(`${API}/api/exam-papers/${paperId}/suggest-page-ranges`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: conversationId }),
+      });
+      if (!sgg.ok) return;
+      const body = (await sgg.json()) as {
+        ranges?: number[][];
+        labels?: string[];
+        message?: string;
+      };
+      if (body.ranges?.length) {
+        setSplitRanges(formatRangesFromApi(body.ranges));
+        setSplitLabels(body.labels ?? []);
+      }
+      if (body.message) {
+        setSplitNote(body.message);
+      }
+    },
+    [conversationId],
+  );
+
+  useEffect(() => {
+    if (!splitTarget) return;
+    const st = papers.find((p) => p.id === splitTarget.id)?.anthology_split_status ?? "none";
+    if (st !== "needed") return;
+    if (splitRanges.trim()) return;
+    if (suggestLoadedForRef.current === splitTarget.id) return;
+    suggestLoadedForRef.current = splitTarget.id;
+    void fetchSuggestPrefill(splitTarget.id);
+  }, [splitTarget, papers, splitRanges, fetchSuggestPrefill]);
 
   useEffect(() => {
     if (!shouldAutoScrollToBottom(nearBottomRef.current)) return;
@@ -771,6 +810,70 @@ export function Chat({
             用逗号分隔多个区间，如 <span className="rounded bg-white px-1 font-mono">1-3, 5-7</span>
             （从 1 起算，闭区间）。合订本请先点「这是合订本」预填建议页码后再改、再拆分。
           </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={splitBusy}
+              className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-1 text-violet-900 hover:bg-violet-100 disabled:opacity-50"
+              onClick={() =>
+                void (async () => {
+                  setSplitBusy(true);
+                  setSplitNote(null);
+                  try {
+                    const r = await fetch(
+                      `${API}/api/exam-papers/${splitTarget.id}/anthology-split/mark-needed`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ conversation_id: conversationId }),
+                      },
+                    );
+                    if (!r.ok) {
+                      setSplitNote("无法标记为合订本");
+                      return;
+                    }
+                    await fetchSuggestPrefill(splitTarget.id);
+                    await loadPapers();
+                    setV2Tick((t) => t + 1);
+                  } finally {
+                    setSplitBusy(false);
+                  }
+                })()
+              }
+            >
+              这是合订本 / 需要分套
+            </button>
+            {(papers.find((p) => p.id === splitTarget.id)?.anthology_split_status ?? "none") ===
+              "needed" && (
+              <button
+                type="button"
+                disabled={splitBusy}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50 disabled:opacity-50"
+                onClick={() =>
+                  void (async () => {
+                    setSplitBusy(true);
+                    try {
+                      const r = await fetch(
+                        `${API}/api/conversations/${conversationId}/papers/${splitTarget.id}/anthology-split/single-ok`,
+                        { method: "POST" },
+                      );
+                      if (!r.ok) {
+                        setSplitNote("无法切换为单套模式");
+                        return;
+                      }
+                      await loadPapers();
+                      setV2Tick((t) => t + 1);
+                      setSplitNote("已按单套继续，可直接确认结构化。");
+                    } finally {
+                      setSplitBusy(false);
+                    }
+                  })()
+                }
+              >
+                按单套继续
+              </button>
+            )}
+          </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -891,6 +994,7 @@ export function Chat({
                   setSplitRanges("");
                   setSplitLabels([]);
                   autoSuggestForRef.current = null;
+                  suggestLoadedForRef.current = null;
                   await loadPapers();
                   if (first?.id) {
                     setTargetPaperId(first.id);

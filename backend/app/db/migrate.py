@@ -135,6 +135,7 @@ def apply_sqlite_question_assets_v23_columns(connection: Connection) -> None:
 
 
 def apply_sqlite_exam_paper_anthology_split_status(connection: Connection) -> None:
+    """US-7：合订本分套门禁字段。"""
     insp = inspect(connection)
     if not insp.has_table("exam_papers"):
         return

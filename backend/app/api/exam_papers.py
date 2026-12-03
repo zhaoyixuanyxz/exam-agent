@@ -90,14 +90,13 @@ async def split_exam_paper_by_pages(
     path = Path(p.raw_path)
     if path.suffix.lower() != ".pdf" or not path.is_file():
         raise HTTPException(400, "仅支持已上传且存在的 PDF 文件")
+    if body.labels is not None and len(body.labels) != len(body.ranges):
+        raise HTTPException(400, "labels 须与 ranges 等长，或省略 labels")
 
     try:
         total = pdf_page_count(path)
     except Exception as e:
         raise HTTPException(400, f"无法读取 PDF：{e!s}") from e
-
-    if body.labels is not None and len(body.labels) != len(body.ranges):
-        raise HTTPException(400, "labels 须与 ranges 等长，或省略 labels")
 
     new_papers: list[dict] = []
     covered: set[int] = set()
@@ -110,6 +109,7 @@ async def split_exam_paper_by_pages(
                 400,
                 f"第 {idx + 1} 段页码无效：文档共 {total} 页，收到 {a}-{b}",
             )
+        covered.update(range(a, b + 1))
         try:
             from app.services.vision_read import read_image_text
 
@@ -144,7 +144,6 @@ async def split_exam_paper_by_pages(
                 "pages": [a, b],
             }
         )
-        covered.update(range(a, b + 1))
 
     # 仅合订待分套切开后标记父材料 done；普通按页拆分不得永久挡确认
     if (getattr(p, "anthology_split_status", None) or "none").strip() == "needed":
@@ -157,7 +156,6 @@ async def split_exam_paper_by_pages(
         else:
             pages_s = "、".join(str(i) for i in missing[:5]) + "…"
         hint = f"有页未纳入任何套（将排除）：{pages_s}"
-
     await session.commit()
     return {
         "new_papers": new_papers,
