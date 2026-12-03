@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -59,6 +60,8 @@ from app.services.practice_formula_diagnostics import (
     write_formula_render_records_json,
 )
 from app.services.practice_paper_figures import collect_order_index_to_image_paths
+from app.services.governance_intake import record_chat_generation
+from app.services.governance_kinds import KIND_KNOWLEDGE, KIND_PRACTICE_A, KIND_PRACTICE_Q
 from app.services.storage import export_dir_for_conversation
 
 _KNOWLEDGE_PDF_TIMEOUT_MARKERS = (
@@ -96,27 +99,125 @@ def _knowledge_pdf_already_stored(artifacts: list[Artifact] | None) -> bool:
 
 
 def _replace_knowledge_pdf_artifact(
-    session: Session, paper: ExamPaper, pdf_path: Path
-) -> None:
+    session: Session,
+    paper: ExamPaper,
+    pdf_path: Path,
+    *,
+    config_snapshot_json: dict | None = None,
+) -> Artifact:
     existing = [a for a in (paper.artifacts or []) if a.kind == "knowledge_pdf"]
     primary = existing[0] if existing else None
     if primary is not None:
         primary.path = pdf_path.as_posix()
         primary.display_name = "考点说明"
         primary.source_tool = "run_knowledge_analysis"
+        if config_snapshot_json is not None:
+            primary.config_snapshot_json = {
+                **(primary.config_snapshot_json or {}),
+                **config_snapshot_json,
+            }
         session.add(primary)
         for extra in existing[1:]:
             session.delete(extra)
-        return
-    session.add(
-        Artifact(
-            paper_id=paper.id,
-            kind="knowledge_pdf",
-            display_name="考点说明",
-            path=pdf_path.as_posix(),
-            source_tool="run_knowledge_analysis",
-        )
+        return primary
+    art = Artifact(
+        paper_id=paper.id,
+        kind="knowledge_pdf",
+        display_name="考点说明",
+        path=pdf_path.as_posix(),
+        source_tool="run_knowledge_analysis",
+        config_snapshot_json=config_snapshot_json,
     )
+    session.add(art)
+    return art
+
+
+def commit_knowledge_artifact(
+    session: Session,
+    *,
+    paper: ExamPaper,
+    pdf_path: Path,
+    generation_id: str | None = None,
+) -> str | None:
+    """Knowledge PDF on disk → artifact + governance intake; missing file → no-op."""
+    if not pdf_path.is_file():
+        return None
+    gid = (generation_id or "").strip() or str(uuid.uuid4())
+    snap = {"generation_id": gid}
+    art = _replace_knowledge_pdf_artifact(
+        session, paper, pdf_path, config_snapshot_json=snap
+    )
+    session.flush()
+    record_chat_generation(
+        session,
+        paper=paper,
+        generation_id=gid,
+        artifacts=[art],
+        intended_kinds=(KIND_KNOWLEDGE,),
+        knowledge_point_key=None,
+        snapshot=snap,
+    )
+    return gid
+
+
+def commit_practice_artifacts(
+    session: Session,
+    *,
+    paper: ExamPaper,
+    knowledge_point_key: str,
+    question_path: Path,
+    answer_path: Path | None,
+    output_mode: str,
+    display_q: str,
+    display_a: str,
+    source_tool: str,
+    snapshot: dict | None,
+    generation_id: str | None = None,
+) -> str:
+    """Persist practice PDF paths as artifacts and enqueue governance intake."""
+    if not question_path.is_file():
+        raise ValueError("question PDF missing")
+    gid = (generation_id or "").strip() or str(uuid.uuid4())
+    snap = dict(snapshot or {})
+    snap["generation_id"] = gid
+    om = (output_mode or "").strip() or "questions_and_answers"
+    arts: list[Artifact] = []
+    q_art = Artifact(
+        paper_id=paper.id,
+        kind="pdf_question",
+        path=question_path.as_posix(),
+        knowledge_point_key=knowledge_point_key,
+        display_name=display_q,
+        source_tool=source_tool,
+        output_mode=om,
+        config_snapshot_json=snap,
+    )
+    session.add(q_art)
+    arts.append(q_art)
+    if om == "questions_and_answers" and answer_path is not None and answer_path.is_file():
+        a_art = Artifact(
+            paper_id=paper.id,
+            kind="pdf_answer",
+            path=answer_path.as_posix(),
+            knowledge_point_key=knowledge_point_key,
+            display_name=display_a,
+            source_tool=source_tool,
+            output_mode=om,
+            config_snapshot_json=snap,
+        )
+        session.add(a_art)
+        arts.append(a_art)
+    session.flush()
+    record_chat_generation(
+        session,
+        paper=paper,
+        generation_id=gid,
+        artifacts=arts,
+        intended_kinds=(KIND_PRACTICE_Q, KIND_PRACTICE_A),
+        knowledge_point_key=knowledge_point_key,
+        snapshot=snap,
+    )
+    return gid
 
 
 def _normalize_kp_query(raw: str) -> str:
@@ -406,7 +507,6 @@ def store_drafted_practice(
         if timeout:
             return timeout
         return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
-    paper_id = paper.id
     q_disp = f"{subject} · {kp.name} · 练习卷"
     a_disp = f"{subject} · {kp.name} · 参考答案"
     base_snap = {
@@ -424,24 +524,21 @@ def store_drafted_practice(
     }
     if config_extra:
         base_snap = {**base_snap, **config_extra}
-    rows: list[tuple[str, Path, str]] = []
-    if not skip_q:
-        rows.append(("pdf_question", q_path, q_disp))
-    if om == "questions_and_answers" and not skip_a:
-        rows.append(("pdf_answer", a_path, a_disp))
-    for kind, path, disp in rows:
-        session.add(
-            Artifact(
-                paper_id=paper_id,
-                kind=kind,
-                path=path.as_posix(),
-                knowledge_point_key=kp.key,
-                display_name=disp,
-                source_tool=source_tool,
-                output_mode=om,
-                config_snapshot_json=base_snap,
-            )
-        )
+    gid = (base_snap.get("generation_id") or "").strip() or str(uuid.uuid4())
+    base_snap["generation_id"] = gid
+    commit_practice_artifacts(
+        session,
+        paper=paper,
+        knowledge_point_key=kp.key,
+        question_path=q_path,
+        answer_path=a_path if om == "questions_and_answers" and not skip_a else None,
+        output_mode=om,
+        display_q=q_disp,
+        display_a=a_disp,
+        source_tool=source_tool,
+        snapshot=base_snap,
+        generation_id=gid,
+    )
     session.commit()
     return None
 
@@ -701,7 +798,7 @@ def run_knowledge_analysis(paper_id: str) -> str:
             _unlink_partial_knowledge_pdf(pdf_path)
             return f"PDF 渲染失败（检查楷体字体配置）：{e!s}"
         if outcome == "stored":
-            _replace_knowledge_pdf_artifact(session, p, pdf_path)
+            commit_knowledge_artifact(session, paper=p, pdf_path=pdf_path)
             session.commit()
         return "成功：考点分析完成，说明文档已生成。"
 
