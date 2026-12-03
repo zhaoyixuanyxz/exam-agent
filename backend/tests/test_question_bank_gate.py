@@ -185,10 +185,14 @@ def test_kind_filter_practice():
         assert all(
             i.get("kind") == "structured_question" for i in default_bank.json().get("items", [])
         )
-        practice = client.get("/api/question-bank", params={"kind": "practice_questions"})
+        practice = client.get(
+            "/api/question-bank",
+            params={"kind": "practice_questions", "conversation_id": cid},
+        )
         assert practice.status_code == 200
         assert practice.json()["total"] == 1
         assert practice.json()["items"][0]["kind"] == "practice_questions"
+        assert practice.json()["items"][0]["id"] == practice_iid
         assert practice_iid is not None
         detail = client.get(f"/api/question-bank/{practice_iid}")
         assert detail.status_code == 200

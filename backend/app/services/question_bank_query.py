@@ -421,6 +421,9 @@ def list_bank_items(
             if (group.source or "").strip() != SOURCE_CHAT and (user.role or "") != "admin":
                 continue
             paper = session.get(ExamPaper, group.paper_id)
+            conv = str(filters.get("conversation_id") or "").strip()
+            if conv and (paper is None or paper.conversation_id != conv):
+                continue
             subj, _grade = _paper_subject_grade(paper, group)
             subj_filter = str(filters.get("subject") or "").strip()
             if subj_filter:
