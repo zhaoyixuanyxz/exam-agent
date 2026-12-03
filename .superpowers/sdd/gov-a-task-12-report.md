@@ -37,6 +37,6 @@
 
 ### Commit (follow-up)
 
-**SHA:** _(see below after commit)_
+**SHA:** `7cc7327`
 
 **Message:** `fix: clear governance detail when switching pending groups.`
