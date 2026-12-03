@@ -1267,6 +1267,8 @@ class BankItemDTO(BaseModel):
     sibling_ids: list[str] = Field(default_factory=list)
     question_asset_id: str | None = None
     created_at: str | None = None
+    group_knowledge_point_key: str | None = None
+    paper_knowledge_point_keys: list[str] = Field(default_factory=list)
 
 
 class QuestionBankListResponse(BaseModel):

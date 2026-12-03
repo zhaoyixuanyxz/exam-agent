@@ -22,6 +22,7 @@ from app.models.schemas import BankItemDTO, QuestionAssetDTO
 from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.artifact_url import artifact_download_url
 from app.services.governance_kinds import KIND_STRUCTURED, SOURCE_CHAT, STATUS_APPROVED
+from app.services.remix_knowledge import ordered_knowledge_point_keys
 
 
 def _dt_iso(t: datetime | None) -> str | None:
@@ -281,6 +282,8 @@ def _bank_item_dto(
         sibling_ids=[x for x in siblings if x != item.id],
         question_asset_id=item.question_asset_id,
         created_at=_dt_iso(item.created_at),
+        group_knowledge_point_key=(group.knowledge_point_key if group else None),
+        paper_knowledge_point_keys=ordered_knowledge_point_keys(paper) if paper else [],
     )
 
 

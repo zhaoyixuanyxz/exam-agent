@@ -1,11 +1,14 @@
+import uuid
+
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
 from app.db.sync_session import sync_session
 from app.main import app
+
 from app.services.governance_intake import record_chat_generation
-from app.services.governance_kinds import KIND_PRACTICE_Q, KIND_STRUCTURED
+from app.services.governance_kinds import KIND_KNOWLEDGE, KIND_PRACTICE_Q, KIND_STRUCTURED
 from app.services.governance_review import approve_group, approve_item
 
 
@@ -65,6 +68,9 @@ def test_confirm_not_in_bank_until_approve():
         assert bank2.json()["items"][0]["kind"] == "structured_question"
         d = client.get(f"/api/question-bank/{iid}")
         assert d.status_code == 200
+        detail = d.json()
+        assert detail["group_knowledge_point_key"] is None
+        assert detail["paper_knowledge_point_keys"] == []
         with sync_session() as s:
             pending = list(
                 s.scalars(
@@ -79,6 +85,59 @@ def test_confirm_not_in_bank_until_approve():
             )
         hidden = client.get(f"/api/question-bank/{pending[0]}")
         assert hidden.status_code == 404
+
+
+def test_bank_detail_exposes_paper_knowledge_keys_for_explainer():
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        ka = {
+            "theme_title": "主题",
+            "knowledge_points": [
+                {"key": "kp_a", "name": "A", "summary": "sa"},
+                {"key": "kp_b", "name": "B", "summary": "sb"},
+            ],
+            "mappings": [],
+        }
+        explainer_iid: str | None = None
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid,
+                source_type="test",
+                display_name="卷",
+                alignment_json={"subject": "数学", "grade_min": "初二", "grade_max": "初二"},
+                knowledge_analysis_json=ka,
+            )
+            s.add(p)
+            s.flush()
+            art = Artifact(paper_id=p.id, kind="knowledge_pdf", path="/tmp/k.pdf")
+            s.add(art)
+            s.flush()
+            gid = record_chat_generation(
+                s,
+                paper=p,
+                generation_id=f"gen-explainer-bank-{uuid.uuid4().hex[:12]}",
+                artifacts=[art],
+                intended_kinds=(KIND_KNOWLEDGE,),
+                knowledge_point_key=None,
+                snapshot={},
+            )
+            approve_group(s, group_id=gid)
+            explainer_iid = next(
+                i.id
+                for i in s.scalars(
+                    select(GovernanceItem).where(GovernanceItem.group_id == gid)
+                )
+                if i.kind == KIND_KNOWLEDGE
+            )
+            s.commit()
+
+        assert explainer_iid is not None
+        d = client.get(f"/api/question-bank/{explainer_iid}")
+        assert d.status_code == 200
+        body = d.json()
+        assert body["kind"] == "knowledge_explainer"
+        assert body["group_knowledge_point_key"] is None
+        assert body["paper_knowledge_point_keys"] == ["kp_a", "kp_b"]
 
 
 def test_kind_filter_practice():
