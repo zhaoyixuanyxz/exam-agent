@@ -1248,8 +1248,28 @@ class MultiPaperAnalysisResponse(BaseModel):
 # --- V2.3 题库 / 题单 / 治理 / 组织 ---
 
 
+class BankItemDTO(BaseModel):
+    """题库可用区：仅已通过 governance_item 的列表投影。"""
+
+    id: str
+    kind: str
+    group_id: str
+    stem: str = ""
+    title: str = ""
+    subject_label: str | None = None
+    grade_label: str | None = None
+    source_paper_name: str | None = None
+    qtype: str = ""
+    review_status: str = "approved"
+    preview_text: str = ""
+    download_url: str = ""
+    sibling_ids: list[str] = Field(default_factory=list)
+    question_asset_id: str | None = None
+    created_at: str | None = None
+
+
 class QuestionBankListResponse(BaseModel):
-    items: list[QuestionAssetDTO] = Field(default_factory=list)
+    items: list[BankItemDTO] = Field(default_factory=list)
     total: int = 0
     page: int = 1
     page_size: int = 20

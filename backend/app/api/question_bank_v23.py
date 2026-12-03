@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Header, Query
 
 from app.api.deps import get_or_ensure_user
-from app.db.models import AppUser, QuestionAsset
+from app.db.models import AppUser
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
@@ -16,7 +16,13 @@ from app.models.schemas import (
     QuestionBankListResponse,
 )
 from app.services.alignment_save import ALLOWED_SUBJECTS
-from app.services.question_bank_query import list_questions, question_asset_to_dto
+from app.services.governance_kinds import BANK_KINDS, KIND_STRUCTURED
+from app.services.question_bank_query import (
+    list_bank_items,
+    load_approved_bank_item,
+    question_asset_to_dto,
+)
+from app.db.models import QuestionAsset
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
@@ -37,17 +43,23 @@ def get_question_bank(
     quality: str | None = None,
     review: str | None = None,
     conversation_id: str | None = None,
+    kind: str = KIND_STRUCTURED,
     sort: str = "created_desc",
 ) -> QuestionBankListResponse:
+    _ = review
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     subj = (subject or "").strip() or None
+    kind_norm = (kind or KIND_STRUCTURED).strip() or KIND_STRUCTURED
+    if kind_norm not in BANK_KINDS:
+        raise HTTPException(400, f"kind 须为 {', '.join(BANK_KINDS)} 之一。")
     if subj and subj not in ALLOWED_SUBJECTS:
         raise HTTPException(400, f"科目须为{'/'.join(ALLOWED_SUBJECTS)}之一。")
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
-        rows, total = list_questions(
+        items, total = list_bank_items(
             s,
             user=user,
+            kind=kind_norm,
             page=page,
             page_size=page_size,
             q=q,
@@ -58,11 +70,9 @@ def get_question_bank(
             chapter=chapter,
             source=source,
             quality=quality,
-            review=review,
             conversation_id=conversation_id,
             sort=sort,
         )
-        items = [question_asset_to_dto(s, r) for r in rows]
     return QuestionBankListResponse(
         items=items, total=total, page=page, page_size=page_size
     )
@@ -76,12 +86,14 @@ def get_question_detail(
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
-        row = s.get(QuestionAsset, asset_id)
+        item = load_approved_bank_item(s, user=user, item_id=asset_id)
+        if item is None:
+            raise HTTPException(404, "未在可用区")
+        if not item.question_asset_id:
+            raise HTTPException(404, "未在可用区")
+        row = s.get(QuestionAsset, item.question_asset_id)
         if not row:
-            raise HTTPException(404, "not found")
-        if (user.role or "") != "admin" and (row.visibility or "own") != "public":
-            if row.owner_user_id and str(row.owner_user_id) not in (str(user.id), str(DEFAULT_USER_ID)):
-                raise HTTPException(403, "forbidden")
+            raise HTTPException(404, "未在可用区")
         return question_asset_to_dto(s, row)
 
 
