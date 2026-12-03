@@ -1,5 +1,8 @@
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -19,6 +22,29 @@ from app.api.question_bank_v23 import router as question_bank_v23_router
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
+from app.services.edu_policy_refresh import refresh_edu_policy
+from app.services.edu_policy_schedule import next_monthly_run
+
+logger = logging.getLogger(__name__)
+
+
+async def _edu_policy_monthly_loop() -> None:
+    while True:
+        if not settings.edu_policy_refresh_enabled:
+            await asyncio.sleep(3600)
+            continue
+        now = datetime.now().astimezone()
+        target = next_monthly_run(now)
+        delay = (target - now).total_seconds()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        if not settings.edu_policy_refresh_enabled:
+            continue
+        try:
+            await asyncio.to_thread(refresh_edu_policy)
+            logger.info("edu-policy monthly refresh completed")
+        except Exception:
+            logger.exception("edu-policy monthly refresh failed")
 
 
 @asynccontextmanager
@@ -29,6 +55,7 @@ async def lifespan(app: FastAPI):
     settings.export_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     await setup_checkpoint()
+    asyncio.create_task(_edu_policy_monthly_loop())
     yield
     await shutdown_checkpoint()
 
