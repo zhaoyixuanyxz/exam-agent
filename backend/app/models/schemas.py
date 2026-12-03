@@ -1345,3 +1345,44 @@ class AuditLogEntryDTO(BaseModel):
     resource_id: str = ""
     detail_json: dict[str, Any] = Field(default_factory=dict)
     created_at: str | None = None
+
+
+class GovernanceItemDTO(BaseModel):
+    id: str
+    kind: str
+    status: str
+    preview_text: str = ""
+    download_url: str = ""
+    reject_reason: str | None = None
+    artifact_id: str | None = None
+    question_asset_id: str | None = None
+
+
+class GovernanceGroupListItem(BaseModel):
+    id: str
+    source: str
+    status: str
+    paper_id: str
+    paper_name: str = ""
+    knowledge_point_key: str | None = None
+    kinds_summary: list[str] = Field(default_factory=list)
+    created_at: str | None = None
+
+
+class GovernanceGroupListResponse(BaseModel):
+    items: list[GovernanceGroupListItem] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 20
+
+
+class GovernanceGroupDetail(GovernanceGroupListItem):
+    conversation_id: str
+    generation_id: str
+    config_snapshot: dict[str, Any] = Field(default_factory=dict)
+    reject_reason: str | None = None
+    items: list[GovernanceItemDTO] = Field(default_factory=list)
+
+
+class GovernanceRejectBody(BaseModel):
+    reason: str = ""
