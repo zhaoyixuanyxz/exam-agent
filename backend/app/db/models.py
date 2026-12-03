@@ -284,3 +284,28 @@ class AuditLog(Base):
     resource_id: Mapped[str] = mapped_column(String(64), default="")
     detail_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EduPolicyItem(Base):
+    __tablename__ = "edu_policy_items"
+    __table_args__ = (UniqueConstraint("canonical_url", name="uq_edu_policy_url"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    source_id: Mapped[str] = mapped_column(String(32), index=True)
+    title: Mapped[str] = mapped_column(String(512))
+    published_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    canonical_url: Mapped[str] = mapped_column(String(1024), index=True)
+    exam_shift: Mapped[str | None] = mapped_column(Text, nullable=True)
+    item_mix: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tutoring_focus: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hints_status: Mapped[str] = mapped_column(String(16), default="unread")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    title_hash: Mapped[str] = mapped_column(String(64), default="")
+
+
+class EduPolicyRefreshState(Base):
+    __tablename__ = "edu_policy_refresh_state"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # "global"
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source_status_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)

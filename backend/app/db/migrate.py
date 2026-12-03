@@ -192,3 +192,36 @@ def apply_sqlite_governance_tables(connection: Connection) -> None:
             "ON governance_groups(source, generation_id)"
         )
     )
+
+
+def apply_sqlite_edu_policy_tables(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS edu_policy_items (
+                id VARCHAR(36) PRIMARY KEY,
+                source_id VARCHAR(32) NOT NULL,
+                title VARCHAR(512) NOT NULL,
+                published_at DATETIME,
+                canonical_url VARCHAR(1024) NOT NULL,
+                exam_shift TEXT,
+                item_mix TEXT,
+                tutoring_focus TEXT,
+                hints_status VARCHAR(16) DEFAULT 'unread',
+                fetched_at DATETIME,
+                title_hash VARCHAR(64) DEFAULT ''
+            )
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS edu_policy_refresh_state (
+                id VARCHAR(32) PRIMARY KEY,
+                last_success_at DATETIME,
+                source_status_json TEXT
+            )
+            """
+        )
+    )
