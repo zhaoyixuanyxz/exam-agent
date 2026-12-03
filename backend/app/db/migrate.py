@@ -194,6 +194,25 @@ def apply_sqlite_governance_tables(connection: Connection) -> None:
     )
 
 
+def apply_sqlite_remix_jobs(connection: Connection) -> None:
+    connection.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS remix_jobs (
+                id VARCHAR(36) PRIMARY KEY,
+                source_item_id VARCHAR(36) NOT NULL,
+                remix_kind VARCHAR(64) NOT NULL,
+                status VARCHAR(32) DEFAULT 'running',
+                governance_group_id VARCHAR(36),
+                message TEXT,
+                created_at DATETIME,
+                updated_at DATETIME
+            )
+            """
+        )
+    )
+
+
 def apply_sqlite_edu_policy_tables(connection: Connection) -> None:
     connection.execute(
         text(

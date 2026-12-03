@@ -130,6 +130,19 @@ class GovernanceItem(Base):
     group: Mapped["GovernanceGroup"] = relationship(back_populates="items")
 
 
+class RemixJob(Base):
+    __tablename__ = "remix_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    source_item_id: Mapped[str] = mapped_column(String(36), index=True)
+    remix_kind: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), default="running", index=True)
+    governance_group_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class AppUser(Base):
     """V2.3：组织与权限基础（单用户部署时插入默认用户）。"""
 
