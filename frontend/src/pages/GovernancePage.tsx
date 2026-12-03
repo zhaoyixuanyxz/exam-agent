@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { apiGet, apiPost } from "../api/client";
 import { MathText } from "../components/MathText";
@@ -56,6 +57,7 @@ async function promptRejectReason(): Promise<string | null> {
 }
 
 export function GovernancePage() {
+  const [searchParams] = useSearchParams();
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -115,6 +117,14 @@ export function GovernancePage() {
       // ignore
     });
   }, [loadGroups]);
+
+  useEffect(() => {
+    const gid = searchParams.get("group")?.trim();
+    if (!gid) return;
+    if (groups.some((g) => g.id === gid)) {
+      setSelectedId(gid);
+    }
+  }, [searchParams, groups]);
 
   useEffect(() => {
     setDetail(null);

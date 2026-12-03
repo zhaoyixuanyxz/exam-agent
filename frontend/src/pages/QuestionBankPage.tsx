@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { apiGet } from "../api/client";
+import { Link, useNavigate } from "react-router-dom";
+import { apiGet, apiPost } from "../api/client";
 import { MathText } from "../components/MathText";
 import { BANK_KIND_OPTIONS, defaultBankKind, type BankKind } from "../constants/bankKinds";
 import { TEACHER_SUBJECTS, type TeacherSubject } from "../constants/subjects";
+import { remixActionForItem } from "../utils/remixUi";
 
 type BankItemDTO = {
   id: string;
@@ -21,7 +22,33 @@ type BankItemDTO = {
   sibling_ids: string[];
   question_asset_id?: string | null;
   created_at?: string | null;
+  group_knowledge_point_key?: string | null;
+  paper_knowledge_point_keys?: string[];
 };
+
+type RemixJobDTO = {
+  job_id: string;
+  status: string;
+  governance_group_id?: string | null;
+  message?: string | null;
+};
+
+type RemixDifficulty = "easy" | "medium" | "hard";
+
+const REMIX_POLL_MS = 1500;
+const REMIX_POLL_MAX_MS = 10 * 60 * 1000;
+
+async function pollRemixJob(jobId: string): Promise<RemixJobDTO> {
+  const start = Date.now();
+  while (Date.now() - start < REMIX_POLL_MAX_MS) {
+    const job = await apiGet<RemixJobDTO>(`/api/question-bank/remix-jobs/${jobId}`);
+    if (job.status === "succeeded" || job.status === "failed") {
+      return job;
+    }
+    await new Promise((resolve) => setTimeout(resolve, REMIX_POLL_MS));
+  }
+  throw new Error("复刻超时，请稍后在治理页查看");
+}
 
 type ListResp = { items: BankItemDTO[]; total: number; page: number; page_size: number };
 
@@ -36,6 +63,7 @@ function detailBodyText(r: BankItemDTO): string {
 }
 
 export function QuestionBankPage() {
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [subject, setSubject] = useState<TeacherSubject | "">("");
   const [kind, setKind] = useState<BankKind>(defaultBankKind);
@@ -44,6 +72,12 @@ export function QuestionBankPage() {
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<BankItemDTO | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [similarCount, setSimilarCount] = useState(3);
+  const [practiceCount, setPracticeCount] = useState(5);
+  const [remixDifficulty, setRemixDifficulty] = useState<RemixDifficulty>("medium");
+  const [includeFigures, setIncludeFigures] = useState(true);
+  const [remixBusy, setRemixBusy] = useState(false);
+  const [remixMsg, setRemixMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +104,14 @@ export function QuestionBankPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setRemixMsg(null);
+    setSimilarCount(3);
+    setPracticeCount(5);
+    setRemixDifficulty("medium");
+    setIncludeFigures(true);
+  }, [sel?.id]);
+
   const selectById = useCallback(
     async (id: string) => {
       const inList = data?.items.find((r) => r.id === id);
@@ -91,7 +133,36 @@ export function QuestionBankPage() {
     [data?.items],
   );
 
+  const startRemix = useCallback(
+    async (post: () => Promise<RemixJobDTO>) => {
+      if (!sel || remixBusy) return;
+      setRemixBusy(true);
+      setRemixMsg(null);
+      try {
+        const started = await post();
+        const done = await pollRemixJob(started.job_id);
+        if (done.status === "failed") {
+          setRemixMsg(done.message?.trim() || "复刻失败");
+          return;
+        }
+        const gid = done.governance_group_id?.trim();
+        if (gid) {
+          navigate(`/governance?group=${encodeURIComponent(gid)}`);
+        } else {
+          navigate("/governance");
+        }
+      } catch (e) {
+        setRemixMsg(e instanceof Error ? e.message : "复刻失败");
+      } finally {
+        setRemixBusy(false);
+      }
+    },
+    [navigate, remixBusy, sel],
+  );
+
   const kindLabel = BANK_KIND_OPTIONS.find((o) => o.value === kind)?.label ?? kind;
+  const remixAction = sel ? remixActionForItem(sel) : "none";
+  const explainerKeyCount = (sel?.paper_knowledge_point_keys || []).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-sm">
@@ -232,6 +303,149 @@ export function QuestionBankPage() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+              {sel.kind === "knowledge_explainer" && remixAction === "none" && (
+                <p className="text-xs text-slate-400">请先补考点再复刻</p>
+              )}
+              {remixAction !== "none" && (
+                <div className="space-y-2 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3">
+                  {remixAction === "similar" && (
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      数量（1–10）
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
+                        value={similarCount}
+                        disabled={remixBusy}
+                        onChange={(e) => {
+                          const n = Number.parseInt(e.target.value, 10);
+                          if (!Number.isNaN(n)) setSimilarCount(Math.min(10, Math.max(1, n)));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={remixBusy}
+                        className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                        onClick={() =>
+                          void startRemix(() =>
+                            apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-similar`, {
+                              count: similarCount,
+                            }),
+                          )
+                        }
+                      >
+                        复刻相似题
+                      </button>
+                    </label>
+                  )}
+                  {remixAction === "explainer" && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-slate-600">
+                        将生成 {explainerKeyCount} 道，每个考点一道
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        <label>
+                          难度
+                          <select
+                            className="ml-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
+                            value={remixDifficulty}
+                            disabled={remixBusy}
+                            onChange={(e) => setRemixDifficulty(e.target.value as RemixDifficulty)}
+                          >
+                            <option value="easy">简单</option>
+                            <option value="medium">中等</option>
+                            <option value="hard">困难</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={includeFigures}
+                            disabled={remixBusy}
+                            onChange={(e) => setIncludeFigures(e.target.checked)}
+                          />
+                          含配图
+                        </label>
+                        <button
+                          type="button"
+                          disabled={remixBusy}
+                          className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                          onClick={() =>
+                            void startRemix(() =>
+                              apiPost<RemixJobDTO>(
+                                `/api/question-bank/${sel.id}/remix-explainer-paper`,
+                                { difficulty: remixDifficulty, include_figures: includeFigures },
+                              ),
+                            )
+                          }
+                        >
+                          按说明出一份新卷
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {remixAction === "practice" && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <label>
+                        数量（1–10）
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          className="ml-1 w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
+                          value={practiceCount}
+                          disabled={remixBusy}
+                          onChange={(e) => {
+                            const n = Number.parseInt(e.target.value, 10);
+                            if (!Number.isNaN(n)) setPracticeCount(Math.min(10, Math.max(1, n)));
+                          }}
+                        />
+                      </label>
+                      <label>
+                        难度
+                        <select
+                          className="ml-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
+                          value={remixDifficulty}
+                          disabled={remixBusy}
+                          onChange={(e) => setRemixDifficulty(e.target.value as RemixDifficulty)}
+                        >
+                          <option value="easy">简单</option>
+                          <option value="medium">中等</option>
+                          <option value="hard">困难</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={includeFigures}
+                          disabled={remixBusy}
+                          onChange={(e) => setIncludeFigures(e.target.checked)}
+                        />
+                        含配图
+                      </label>
+                      <button
+                        type="button"
+                        disabled={remixBusy}
+                        className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                        onClick={() =>
+                          void startRemix(() =>
+                            apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-practice`, {
+                              count: practiceCount,
+                              difficulty: remixDifficulty,
+                              include_figures: includeFigures,
+                            }),
+                          )
+                        }
+                      >
+                        按此考点出题
+                      </button>
+                    </div>
+                  )}
+                  {remixBusy && <p className="text-xs text-slate-500">复刻进行中…</p>}
+                  {remixMsg && <p className="text-xs text-red-600">{remixMsg}</p>}
                 </div>
               )}
               <p>
