@@ -6,6 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Header, Query
 
+from app.api.deps import get_or_ensure_user
+from app.db.models import AppUser, GovernanceGroup, GovernanceItem
 from app.db.sync_session import sync_session
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.models.schemas import (
@@ -16,6 +18,7 @@ from app.models.schemas import (
 from app.services.governance_query import (
     get_governance_group_detail,
     group_to_list_item,
+    is_governance_group_visible,
     list_governance_groups,
 )
 from app.services.governance_review import (
@@ -33,6 +36,43 @@ def _map_value_error(exc: ValueError) -> HTTPException:
     return HTTPException(400, msg)
 
 
+def _require_group(
+    session,
+    user: AppUser,
+    group_id: str,
+    *,
+    mutate: bool = False,
+) -> GovernanceGroup:
+    group = session.get(GovernanceGroup, group_id)
+    if group is None:
+        raise HTTPException(404, "治理组不存在")
+    if not is_governance_group_visible(session, user, group):
+        if mutate:
+            raise HTTPException(403, "forbidden")
+        raise HTTPException(404, "治理组不存在")
+    return group
+
+
+def _require_item(
+    session,
+    user: AppUser,
+    item_id: str,
+    *,
+    mutate: bool = False,
+) -> GovernanceItem:
+    item = session.get(GovernanceItem, item_id)
+    if item is None:
+        raise HTTPException(404, "治理项不存在")
+    group = session.get(GovernanceGroup, item.group_id)
+    if group is None:
+        raise HTTPException(404, "治理项不存在")
+    if not is_governance_group_visible(session, user, group):
+        if mutate:
+            raise HTTPException(403, "forbidden")
+        raise HTTPException(404, "治理项不存在")
+    return item
+
+
 @router.get("/groups", response_model=GovernanceGroupListResponse)
 def list_groups(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
@@ -42,10 +82,12 @@ def list_groups(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> GovernanceGroupListResponse:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
         rows, total = list_governance_groups(
             s,
+            user=user,
             status=status,
             source=source,
             paper_id=paper_id,
@@ -63,9 +105,10 @@ def get_group(
     group_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> GovernanceGroupDetail:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
-        detail = get_governance_group_detail(s, group_id)
+        user: AppUser = get_or_ensure_user(s, uid)
+        detail = get_governance_group_detail(s, group_id, user=user)
         if detail is None:
             raise HTTPException(404, "治理组不存在")
         return detail
@@ -76,8 +119,10 @@ def post_approve_group(
     group_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
+        _require_group(s, user, group_id, mutate=True)
         try:
             approve_group(s, group_id=group_id)
             s.commit()
@@ -92,8 +137,10 @@ def post_reject_group(
     body: GovernanceRejectBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
+        _require_group(s, user, group_id, mutate=True)
         try:
             reject_group(s, group_id=group_id, reason=body.reason)
             s.commit()
@@ -107,8 +154,10 @@ def post_approve_item(
     item_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
+        _require_item(s, user, item_id, mutate=True)
         try:
             approve_item(s, item_id=item_id)
             s.commit()
@@ -123,8 +172,10 @@ def post_reject_item(
     body: GovernanceRejectBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
     with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
+        _require_item(s, user, item_id, mutate=True)
         try:
             reject_item(s, item_id=item_id, reason=body.reason)
             s.commit()

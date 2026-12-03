@@ -1,10 +1,12 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from app.db.models import Artifact, ExamPaper
+from app.db.models import Artifact, ExamPaper, QuestionAsset
 from app.db.sync_session import sync_session
 from app.main import app
 from app.services.governance_intake import record_chat_generation
 from app.services.governance_kinds import KIND_PRACTICE_Q
+from app.services.question_assets import rebuild_question_assets_for_paper_id
 
 
 def test_list_default_pending_and_detail_has_trace():
@@ -104,3 +106,59 @@ def test_item_approve_chat_member_400():
             s.commit()
         r = client.post(f"/api/governance/items/{item_id}/approve")
         assert r.status_code == 400
+
+
+def test_other_user_cannot_approve_structured_group_with_private_owner():
+    owner_id = "gov-scope-owner-aa11"
+    other_id = "gov-scope-other-bb22"
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations").json()["conversation_id"]
+        parsed = {
+            "title": "t",
+            "sections": [
+                {
+                    "title": "一",
+                    "questions": [
+                        {
+                            "order_index": 1,
+                            "qtype": "单选",
+                            "stem": "私有题",
+                            "options": ["A"],
+                            "blocks": [],
+                        },
+                    ],
+                }
+            ],
+        }
+        with sync_session() as s:
+            p = ExamPaper(
+                conversation_id=cid,
+                source_type="test",
+                structured_confirm_status="confirmed",
+                structured_version=1,
+                parsed_json=parsed,
+                alignment_json={"subject": "数学", "grade_min": "初二", "grade_max": "初二"},
+            )
+            s.add(p)
+            s.commit()
+            pid = p.id
+        rebuild_question_assets_for_paper_id(pid)
+        with sync_session() as s:
+            for qa in s.scalars(select(QuestionAsset).where(QuestionAsset.paper_id == pid)):
+                qa.owner_user_id = owner_id
+                qa.visibility = "own"
+            from app.db.models import GovernanceGroup
+
+            gid = s.scalars(
+                select(GovernanceGroup.id).where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceGroup.source == "structured_confirm",
+                )
+            ).first()
+            s.commit()
+        assert gid
+        r = client.post(
+            f"/api/governance/groups/{gid}/approve",
+            headers={"X-User-Id": other_id},
+        )
+        assert r.status_code == 403

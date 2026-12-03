@@ -3,17 +3,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Artifact, ExamPaper, GovernanceGroup, GovernanceItem
+from app.db.models import AppUser, Artifact, ExamPaper, GovernanceGroup, GovernanceItem, QuestionAsset
 from app.models.schemas import (
     GovernanceGroupDetail,
     GovernanceGroupListItem,
     GovernanceItemDTO,
 )
 from app.services.artifact_url import artifact_download_url
-from app.services.governance_kinds import STATUS_PARTIAL, STATUS_PENDING
+from app.services.governance_kinds import SOURCE_CHAT, SOURCE_STRUCTURED, STATUS_PARTIAL, STATUS_PENDING
+from app.services.question_bank_query import _scope_filter
 
 
 def _dt_iso(t: datetime | None) -> str | None:
@@ -56,6 +57,55 @@ def _paper_name(session: Session, paper_id: str) -> str:
     return (paper.display_name or "").strip()
 
 
+def is_governance_group_visible(
+    session: Session, user: AppUser, group: GovernanceGroup
+) -> bool:
+    if (user.role or "") == "admin":
+        return True
+    src = (group.source or "").strip()
+    if src == SOURCE_CHAT:
+        return True
+    if src != SOURCE_STRUCTURED:
+        return False
+    sf = _scope_filter(user)
+    if sf is None:
+        return True
+    stmt = (
+        select(1)
+        .select_from(GovernanceItem)
+        .join(QuestionAsset, QuestionAsset.id == GovernanceItem.question_asset_id)
+        .where(
+            GovernanceItem.group_id == group.id,
+            GovernanceItem.question_asset_id.isnot(None),
+            sf,
+        )
+        .limit(1)
+    )
+    return session.scalar(stmt) is not None
+
+
+def _apply_governance_user_scope(stmt: Any, user: AppUser) -> Any:
+    if (user.role or "") == "admin":
+        return stmt
+    sf = _scope_filter(user)
+    structured_ok = exists(
+        select(1)
+        .select_from(GovernanceItem)
+        .join(QuestionAsset, QuestionAsset.id == GovernanceItem.question_asset_id)
+        .where(
+            GovernanceItem.group_id == GovernanceGroup.id,
+            GovernanceItem.question_asset_id.isnot(None),
+            sf,
+        )
+    )
+    return stmt.where(
+        or_(
+            GovernanceGroup.source == SOURCE_CHAT,
+            and_(GovernanceGroup.source == SOURCE_STRUCTURED, structured_ok),
+        )
+    )
+
+
 def group_to_list_item(
     session: Session, group: GovernanceGroup, items: list[GovernanceItem]
 ) -> GovernanceGroupListItem:
@@ -88,6 +138,7 @@ def group_to_detail(
 def list_governance_groups(
     session: Session,
     *,
+    user: AppUser,
     status: str | None = None,
     source: str | None = None,
     paper_id: str | None = None,
@@ -106,6 +157,8 @@ def list_governance_groups(
         stmt = stmt.where(GovernanceGroup.source == str(source).strip())
     if paper_id and str(paper_id).strip():
         stmt = stmt.where(GovernanceGroup.paper_id == str(paper_id).strip())
+
+    stmt = _apply_governance_user_scope(stmt, user)
 
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = int(session.scalar(count_stmt) or 0)
@@ -131,10 +184,12 @@ def list_governance_groups(
 
 
 def get_governance_group_detail(
-    session: Session, group_id: str
+    session: Session, group_id: str, *, user: AppUser
 ) -> GovernanceGroupDetail | None:
     group = session.get(GovernanceGroup, group_id)
     if group is None:
+        return None
+    if not is_governance_group_visible(session, user, group):
         return None
     items = list(
         session.scalars(
