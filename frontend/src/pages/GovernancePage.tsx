@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiPost } from "../api/client";
 import { MathText } from "../components/MathText";
@@ -64,6 +64,8 @@ export function GovernancePage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedId;
 
   const loadGroups = useCallback(async (): Promise<GroupRow[]> => {
     setLoadingList(true);
@@ -83,6 +85,7 @@ export function GovernancePage() {
     setLoadingDetail(true);
     try {
       const d = await apiGet<GroupDetail>(`/api/governance/groups/${groupId}`);
+      if (selectedIdRef.current !== groupId) return;
       setDetail(d);
     } catch (e) {
       setDetail(null);
@@ -99,8 +102,8 @@ export function GovernancePage() {
   }, [loadGroups]);
 
   useEffect(() => {
+    setDetail(null);
     if (!selectedId) {
-      setDetail(null);
       return;
     }
     setMsg(null);
@@ -167,8 +170,11 @@ export function GovernancePage() {
     })();
   };
 
-  const isStructured = detail?.source === SOURCE_STRUCTURED;
-  const isChat = detail?.source === SOURCE_CHAT;
+  const detailMatchesSelection =
+    detail != null && selectedId != null && detail.id === selectedId;
+  const actionsDisabled = busy || loadingDetail || !detailMatchesSelection;
+  const isStructured = detailMatchesSelection && detail.source === SOURCE_STRUCTURED;
+  const isChat = detailMatchesSelection && detail.source === SOURCE_CHAT;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-10 text-sm text-slate-700">
@@ -227,8 +233,10 @@ export function GovernancePage() {
 
         {selectedId && (
           <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-            {loadingDetail && !detail && <p className="text-sm text-slate-500">加载详情…</p>}
-            {detail && (
+            {loadingDetail && !detailMatchesSelection && (
+              <p className="text-sm text-slate-500">加载详情…</p>
+            )}
+            {detailMatchesSelection && detail && (
               <>
                 <div className="mb-3 border-b border-slate-100 pb-3">
                   <h3 className="font-semibold text-slate-800">{detail.paper_name || detail.paper_id}</h3>
@@ -245,7 +253,7 @@ export function GovernancePage() {
                   <div className="mb-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={actionsDisabled}
                       className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
                       onClick={approveGroup}
                     >
@@ -253,7 +261,7 @@ export function GovernancePage() {
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={actionsDisabled}
                       className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-sm font-medium text-rose-700 shadow-sm hover:bg-rose-50 disabled:opacity-50"
                       onClick={rejectGroup}
                     >
@@ -266,7 +274,7 @@ export function GovernancePage() {
                   <div className="mb-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={actionsDisabled}
                       className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
                       onClick={approveGroup}
                     >
@@ -274,7 +282,7 @@ export function GovernancePage() {
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={actionsDisabled}
                       className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-sm font-medium text-rose-700 shadow-sm hover:bg-rose-50 disabled:opacity-50"
                       onClick={rejectGroup}
                     >
@@ -313,7 +321,7 @@ export function GovernancePage() {
                           <div className="flex shrink-0 flex-col gap-1">
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={actionsDisabled}
                               className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
                               onClick={() => approveItem(item.id)}
                             >
@@ -321,7 +329,7 @@ export function GovernancePage() {
                             </button>
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={actionsDisabled}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                               onClick={() => rejectItem(item.id)}
                             >
