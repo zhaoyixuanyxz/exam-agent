@@ -9,6 +9,28 @@ function headers(extra?: Record<string, string>) {
   };
 }
 
+function messageFromHttpBody(text: string, fallback: string): string {
+  const raw = (text || "").trim();
+  if (!raw) return fallback;
+  try {
+    const j = JSON.parse(raw) as { detail?: unknown };
+    if (typeof j.detail === "string" && j.detail.trim()) return j.detail.trim();
+    if (Array.isArray(j.detail)) {
+      const parts = j.detail
+        .map((x) => {
+          if (typeof x === "string") return x;
+          if (x && typeof x === "object" && "msg" in x) return String((x as { msg: unknown }).msg);
+          return "";
+        })
+        .filter(Boolean);
+      if (parts.length) return parts.join("；");
+    }
+  } catch {
+    /* not json */
+  }
+  return raw;
+}
+
 export async function apiGet<T = unknown>(path: string, params?: Record<string, string | number | undefined>) {
   const u = new URL(path, window.location.origin);
   if (params) {
@@ -20,7 +42,7 @@ export async function apiGet<T = unknown>(path: string, params?: Record<string, 
   const r = await fetch(u.toString(), { headers: { [USER_HEADER]: localStorage.getItem("exam-agent-user-id") || DEFAULT_USER } });
   if (!r.ok) {
     const t = await r.text();
-    throw new Error(t || r.statusText);
+    throw new Error(messageFromHttpBody(t, r.statusText));
   }
   return (await r.json()) as T;
 }
@@ -29,7 +51,20 @@ export async function apiPost<T = unknown>(path: string, body?: unknown) {
   const r = await fetch(path, { method: "POST", headers: headers(), body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) {
     const t = await r.text();
-    throw new Error(t || r.statusText);
+    throw new Error(messageFromHttpBody(t, r.statusText));
+  }
+  return (await r.json()) as T;
+}
+
+export async function apiPatch<T = unknown>(path: string, body?: unknown) {
+  const r = await fetch(path, {
+    method: "PATCH",
+    headers: headers(),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(messageFromHttpBody(t, r.statusText));
   }
   return (await r.json()) as T;
 }
