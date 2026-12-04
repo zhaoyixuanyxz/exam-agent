@@ -242,3 +242,44 @@ def test_alignment_save_does_not_approve():
         assert align.status_code == 200
         bank = client.get("/api/question-bank", params={"conversation_id": cid})
         assert bank.json()["total"] == 0
+
+
+def test_bank_detail_exposes_question_knowledge_point_name():
+    from app.db.models import KnowledgePointCanonical, QuestionAsset
+    from app.models.schemas import QuestionAssetPatchRequest
+    from app.services.question_patch import apply_question_patch
+
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            qa = s.scalar(select(QuestionAsset).where(QuestionAsset.paper_id == pid))
+            kpc = KnowledgePointCanonical(
+                id=str(uuid.uuid4()),
+                standard_key="kp_named",
+                name="有理数",
+                subject="数学",
+            )
+            s.add(kpc)
+            s.flush()
+            approve_item(s, item_id=iid)
+            apply_question_patch(
+                s,
+                qa=qa,
+                body=QuestionAssetPatchRequest(knowledge_point_ids=[kpc.id]),
+                actor_user_id="u1",
+            )
+            s.commit()
+        det = client.get(f"/api/question-bank/{iid}")
+        assert det.status_code == 200
+        body = det.json()
+        assert body.get("question_knowledge_point_keys") == ["kp_named"]
+        assert body.get("question_knowledge_point_name") == "有理数"

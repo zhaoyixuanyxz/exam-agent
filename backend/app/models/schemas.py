@@ -1269,6 +1269,8 @@ class BankItemDTO(BaseModel):
     created_at: str | None = None
     group_knowledge_point_key: str | None = None
     paper_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_name: str | None = None
 
 
 class QuestionBankListResponse(BaseModel):
