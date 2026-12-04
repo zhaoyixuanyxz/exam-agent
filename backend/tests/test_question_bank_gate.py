@@ -283,3 +283,27 @@ def test_bank_detail_exposes_question_knowledge_point_name():
         body = det.json()
         assert body.get("question_knowledge_point_keys") == ["kp_named"]
         assert body.get("question_knowledge_point_name") == "有理数"
+
+
+def test_patch_unknown_kp_returns_chinese_400():
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            approve_item(s, item_id=iid)
+            s.commit()
+        r = client.patch(
+            f"/api/question-bank/{iid}",
+            json={"knowledge_point_ids": ["no-such-canonical"]},
+        )
+        assert r.status_code == 400
+        assert "不在列表里" in r.text
+        assert "{\"detail\"" not in (r.json().get("detail") or "")
