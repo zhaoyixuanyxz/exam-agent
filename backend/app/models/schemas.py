@@ -1440,28 +1440,3 @@ class GovernanceGroupDetail(GovernanceGroupListItem):
 
 class GovernanceRejectBody(BaseModel):
     reason: str = ""
-
-
-class EduPolicyItemDTO(BaseModel):
-    source_id: str
-    source_name: str
-    title: str
-    published_at: datetime
-    canonical_url: str
-    exam_shift: str | None = None
-    item_mix: str | None = None
-    tutoring_focus: str | None = None
-    hints_status: str
-
-
-class EduPolicySourceDTO(BaseModel):
-    source_id: str
-    name: str
-    listing_url: str
-
-
-class EduPolicyListResponse(BaseModel):
-    items: list[EduPolicyItemDTO] = Field(default_factory=list)
-    last_success_at: datetime | None = None
-    sources: list[EduPolicySourceDTO] = Field(default_factory=list)
-    source_status: dict[str, str] = Field(default_factory=dict)
