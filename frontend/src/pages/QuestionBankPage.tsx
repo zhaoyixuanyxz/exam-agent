@@ -167,6 +167,14 @@ export function QuestionBankPage() {
       await apiPatch(`/api/question-bank/${sel.id}`, { knowledge_point_ids: [kpPicked] });
       const d = await apiGet<BankItemDTO>(`/api/question-bank/${sel.id}`);
       setSel(d);
+      setData((prev) => {
+        if (!prev) return prev;
+        const idx = prev.items.findIndex((x) => x.id === d.id);
+        if (idx < 0) return prev;
+        const items = prev.items.slice();
+        items[idx] = d;
+        return { ...prev, items };
+      });
       setKpEditing(false);
       setKpPicked(null);
       setKpQuery("");
