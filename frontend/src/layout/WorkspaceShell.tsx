@@ -6,6 +6,7 @@ import { ConversationSidebar } from "../components/ConversationSidebar";
 import { MultiPaperAnalysisPrototype } from "../components/MultiPaperAnalysisPrototype";
 import { GovernancePage } from "../pages/GovernancePage";
 import { QuestionBankPage } from "../pages/QuestionBankPage";
+import { ResourceDirectoryPage } from "../pages/ResourceDirectoryPage";
 import { UserGuidePage } from "../pages/UserGuidePage";
 import { useStreamJobs } from "../context/StreamJobsContext";
 
@@ -47,6 +48,9 @@ function NavBar() {
       </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/question-bank">
         题库
+      </NavLink>
+      <NavLink className={({ isActive }) => navItem(isActive)} to="/resources">
+        资料源
       </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/governance">
         治理
@@ -188,6 +192,7 @@ export function WorkspaceShell() {
             />
             <Route path="/multi" element={<MultiPaperAnalysisPrototype conversationId={conversationId} />} />
             <Route path="/question-bank" element={<QuestionBankPage />} />
+            <Route path="/resources" element={<ResourceDirectoryPage />} />
             <Route path="/governance" element={<GovernancePage />} />
             <Route path="/guide" element={<UserGuidePage />} />
             <Route path="*" element={<Navigate to="/workbench" replace />} />
