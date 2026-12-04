@@ -45,6 +45,22 @@ def test_get_resource_directory_zhenti():
             }
 
 
+def test_get_resource_directory_junior_math_filter():
+    with TestClient(app) as client:
+        r = client.get(
+            "/api/resource-directory",
+            params={"stage": "junior", "subject": "math"},
+        )
+        assert r.status_code == 200
+        ids = [row["id"] for row in r.json()["items"]]
+        assert "jyeoo-junior-math" in ids
+        assert "zxxk-junior-math" in ids
+        assert "jyeoo-senior-math" not in ids
+        blob = r.text
+        for key in FORBIDDEN_KEYS:
+            assert f'"{key}"' not in blob
+
+
 def test_get_unknown_kind_empty_items():
     with TestClient(app) as client:
         r = client.get("/api/resource-directory", params={"kind": "nope"})
