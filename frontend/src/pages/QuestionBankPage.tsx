@@ -269,7 +269,9 @@ export function QuestionBankPage() {
   const explainerKeyCount = (sel?.paper_knowledge_point_keys || []).length;
   const questionKpKeys = sel?.question_knowledge_point_keys || [];
   const kpFiltered =
-    kpCatalog && kpEditing ? filterCanonicalByQuery(kpCatalog, kpQuery) : [];
+    kpCatalog && kpCatalog.length > 0 && kpEditing
+      ? filterCanonicalByQuery(kpCatalog, kpQuery)
+      : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-sm">
@@ -410,9 +412,7 @@ export function QuestionBankPage() {
               {sel.kind === "structured_question" && (
                 <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3">
                   <p className="text-xs font-medium text-slate-700">标准考点</p>
-                  {kpCatalog === null ? (
-                    <p className="text-xs text-slate-500">加载考点列表…</p>
-                  ) : !kpEditing && questionKpKeys.length > 0 ? (
+                  {!kpEditing && questionKpKeys.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
                       <span>
                         {sel.question_knowledge_point_name || questionKpKeys[0]}
@@ -442,7 +442,10 @@ export function QuestionBankPage() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {kpCatalog.length === 0 && (
+                      {kpCatalog === null && (
+                        <p className="text-xs text-slate-500">加载考点列表…</p>
+                      )}
+                      {kpCatalog !== null && kpCatalog.length === 0 && (
                         <p className="text-xs text-slate-600">{catalogEmptyMessage}</p>
                       )}
                       <button
@@ -489,7 +492,7 @@ export function QuestionBankPage() {
                           </button>
                         </div>
                       </label>
-                      {kpCatalog.length > 0 && (
+                      {kpCatalog !== null && kpCatalog.length > 0 && (
                         <>
                           <label className="block text-xs text-slate-600">
                             搜索考点
@@ -531,24 +534,24 @@ export function QuestionBankPage() {
                             >
                               保存
                             </button>
-                            {questionKpKeys.length > 0 && (
-                              <button
-                                type="button"
-                                disabled={kpBusy}
-                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                                onClick={() => {
-                                  setKpEditing(false);
-                                  setKpPicked(null);
-                                  setKpQuery("");
-                                  setKpDraft("");
-                                  setKpMsg(null);
-                                }}
-                              >
-                                取消
-                              </button>
-                            )}
                           </div>
                         </>
+                      )}
+                      {questionKpKeys.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={kpBusy}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          onClick={() => {
+                            setKpEditing(false);
+                            setKpPicked(null);
+                            setKpQuery("");
+                            setKpDraft("");
+                            setKpMsg(null);
+                          }}
+                        >
+                          取消
+                        </button>
                       )}
                     </div>
                   )}

@@ -50,10 +50,8 @@ from app.services.question_bank_query import (
 )
 from app.db.models import QuestionAsset
 from app.services.question_bank_query import load_approved_bank_item
-from app.services.bank_kp_assign import (
-    assign_generated_knowledge_point,
-    assign_named_knowledge_point,
-)
+from app.services import bank_kp_assign
+from app.services.bank_kp_assign import assign_named_knowledge_point
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
@@ -303,6 +301,24 @@ def remix_practice(
     )
 
 
+def _assert_bank_kp_context(
+    s: Any, *, user: AppUser, item_id: str
+) -> tuple[QuestionAsset, str | None]:
+    item = load_approved_bank_item(s, user=user, item_id=item_id)
+    if item is None or item.kind != KIND_STRUCTURED or not item.question_asset_id:
+        raise HTTPException(404, "未在可用区")
+    qa = s.get(QuestionAsset, item.question_asset_id)
+    if qa is None:
+        raise HTTPException(404, "未在可用区")
+    if (user.role or "") not in ("admin", "researcher"):
+        o = qa.owner_user_id
+        if o and str(o) not in (str(user.id), str(DEFAULT_USER_ID)):
+            raise HTTPException(403, "forbidden")
+    dto = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+    subject = (dto.subject_label if dto else None) or None
+    return qa, subject
+
+
 @router.post("/question-bank/{item_id}/knowledge-point", response_model=BankItemDTO)
 def post_question_knowledge_point(
     item_id: str,
@@ -310,34 +326,55 @@ def post_question_knowledge_point(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> BankItemDTO:
     uid = (x_user_id or "").strip() or DEFAULT_USER_ID
-    with sync_session() as s:
-        user: AppUser = get_or_ensure_user(s, uid)
-        item = load_approved_bank_item(s, user=user, item_id=item_id)
-        if item is None or item.kind != KIND_STRUCTURED or not item.question_asset_id:
-            raise HTTPException(404, "未在可用区")
-        qa = s.get(QuestionAsset, item.question_asset_id)
-        if qa is None:
-            raise HTTPException(404, "未在可用区")
-        if (user.role or "") not in ("admin", "researcher"):
-            o = qa.owner_user_id
-            if o and str(o) not in (str(user.id), str(DEFAULT_USER_ID)):
-                raise HTTPException(403, "forbidden")
-        dto = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
-        subject = (dto.subject_label if dto else None) or None
+    generated_name: str | None = None
+    stem: str = ""
+    options: list | None = None
+    subject: str | None = None
+
+    if body.generate:
+        with sync_session() as s:
+            user = get_or_ensure_user(s, uid)
+            qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+            stem = qa.stem or ""
+            options = qa.options_json
         try:
-            if body.generate:
-                assign_generated_knowledge_point(
-                    s, qa=qa, subject=subject, actor_user_id=uid
-                )
-            else:
+            generated_name = bank_kp_assign.default_generate_kp_name(
+                stem=stem, options=options, subject=subject
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        with sync_session() as s:
+            user = get_or_ensure_user(s, uid)
+            qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+            try:
                 assign_named_knowledge_point(
                     s,
                     qa=qa,
-                    name=body.name or "",
+                    name=generated_name,
                     subject=subject,
                     actor_user_id=uid,
-                    link_raw_key="manual",
+                    link_raw_key="generated",
                 )
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+            s.commit()
+            out = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+            if out is None:
+                raise HTTPException(404, "未在可用区")
+            return out
+
+    with sync_session() as s:
+        user = get_or_ensure_user(s, uid)
+        qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+        try:
+            assign_named_knowledge_point(
+                s,
+                qa=qa,
+                name=body.name or "",
+                subject=subject,
+                actor_user_id=uid,
+                link_raw_key="manual",
+            )
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         s.commit()
