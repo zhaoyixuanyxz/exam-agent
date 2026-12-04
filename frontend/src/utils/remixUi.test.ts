@@ -4,7 +4,11 @@ import { remixActionForItem } from "./remixUi.ts";
 
 describe("remixActionForItem", () => {
   it("similar on structured questions", () => {
-    assert.equal(remixActionForItem({ kind: "structured_question" }), "similar");
+    assert.equal(
+      remixActionForItem({ kind: "structured_question", question_knowledge_point_keys: ["kp"] }),
+      "similar",
+    );
+    assert.equal(remixActionForItem({ kind: "structured_question" }), "none");
   });
   it("explainer paper when keys exist", () => {
     assert.equal(
