@@ -35,13 +35,17 @@ def apply_question_patch(
     if body.explanation is not None:
         qa.explanation = body.explanation
     if body.knowledge_point_ids is not None:
+        resolved: list[KnowledgePointCanonical] = []
+        for kpid in body.knowledge_point_ids:
+            kpc = session.get(KnowledgePointCanonical, str(kpid).strip())
+            if kpc is None:
+                raise ValueError("这个考点已经不在列表里，请另选一个")
+            resolved.append(kpc)
         session.execute(
             delete(QuestionKnowledgeLink).where(QuestionKnowledgeLink.question_asset_id == qa.id)
         )
-        for kpid in body.knowledge_point_ids:
-            kpc = session.get(KnowledgePointCanonical, str(kpid).strip())
-            if not kpc:
-                continue
+        keys: list[str] = []
+        for kpc in resolved:
             session.add(
                 QuestionKnowledgeLink(
                     id=str(uuid.uuid4()),
@@ -50,6 +54,10 @@ def apply_question_patch(
                     raw_key="manual",
                 )
             )
+            sk = (kpc.standard_key or "").strip()
+            if sk:
+                keys.append(sk)
+        qa.knowledge_point_keys_json = keys
     qa.updated_at = datetime.utcnow()
     log_action(
         session,
