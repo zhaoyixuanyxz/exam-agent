@@ -1373,6 +1373,11 @@ class CompilePaperResponse(BaseModel):
     message: str = ""
 
 
+class BankKnowledgePointBody(BaseModel):
+    generate: bool = False
+    name: str | None = None
+
+
 class QuestionAssetPatchRequest(BaseModel):
     qtype: str | None = None
     knowledge_point_ids: list[str] | None = None

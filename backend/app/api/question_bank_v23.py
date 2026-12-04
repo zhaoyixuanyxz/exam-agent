@@ -13,6 +13,7 @@ from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
     BankItemDTO,
+    BankKnowledgePointBody,
     QuestionAssetDTO,
     QuestionAssetPatchRequest,
     QuestionBankListResponse,
@@ -49,6 +50,10 @@ from app.services.question_bank_query import (
 )
 from app.db.models import QuestionAsset
 from app.services.question_bank_query import load_approved_bank_item
+from app.services.bank_kp_assign import (
+    assign_generated_knowledge_point,
+    assign_named_knowledge_point,
+)
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
@@ -296,6 +301,50 @@ def remix_practice(
     return RemixJobDTO(
         job_id=job_id, status="running", governance_group_id=None, message=None
     )
+
+
+@router.post("/question-bank/{item_id}/knowledge-point", response_model=BankItemDTO)
+def post_question_knowledge_point(
+    item_id: str,
+    body: BankKnowledgePointBody,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> BankItemDTO:
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    with sync_session() as s:
+        user: AppUser = get_or_ensure_user(s, uid)
+        item = load_approved_bank_item(s, user=user, item_id=item_id)
+        if item is None or item.kind != KIND_STRUCTURED or not item.question_asset_id:
+            raise HTTPException(404, "未在可用区")
+        qa = s.get(QuestionAsset, item.question_asset_id)
+        if qa is None:
+            raise HTTPException(404, "未在可用区")
+        if (user.role or "") not in ("admin", "researcher"):
+            o = qa.owner_user_id
+            if o and str(o) not in (str(user.id), str(DEFAULT_USER_ID)):
+                raise HTTPException(403, "forbidden")
+        dto = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+        subject = (dto.subject_label if dto else None) or None
+        try:
+            if body.generate:
+                assign_generated_knowledge_point(
+                    s, qa=qa, subject=subject, actor_user_id=uid
+                )
+            else:
+                assign_named_knowledge_point(
+                    s,
+                    qa=qa,
+                    name=body.name or "",
+                    subject=subject,
+                    actor_user_id=uid,
+                    link_raw_key="manual",
+                )
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        s.commit()
+        out = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+        if out is None:
+            raise HTTPException(404, "未在可用区")
+        return out
 
 
 @router.get("/question-bank/{asset_id}", response_model=BankItemDTO)

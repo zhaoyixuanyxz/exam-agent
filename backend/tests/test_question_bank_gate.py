@@ -307,3 +307,81 @@ def test_patch_unknown_kp_returns_chinese_400():
         assert r.status_code == 400
         assert "不在列表里" in r.text
         assert "{\"detail\"" not in (r.json().get("detail") or "")
+
+
+def test_post_knowledge_point_name_empty_catalog():
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            approve_item(s, item_id=iid)
+            s.commit()
+        r = client.post(
+            f"/api/question-bank/{iid}/knowledge-point",
+            json={"name": "二次根式"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body.get("question_knowledge_point_name") == "二次根式"
+        assert body.get("question_knowledge_point_keys")
+
+
+def test_post_knowledge_point_generate_injected(monkeypatch):
+    from app.services import bank_kp_assign as mod
+
+    monkeypatch.setattr(
+        mod,
+        "default_generate_kp_name",
+        lambda **_: "二次根式",
+    )
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            approve_item(s, item_id=iid)
+            s.commit()
+        r = client.post(
+            f"/api/question-bank/{iid}/knowledge-point",
+            json={"generate": True},
+        )
+        assert r.status_code == 200
+        assert r.json().get("question_knowledge_point_name") == "二次根式"
+
+
+def test_post_knowledge_point_blank_name_400():
+    with TestClient(app) as client:
+        cid, pid = _confirmed_paper(client, n=1)
+        client.post(f"/api/conversations/{cid}/papers/{pid}/structured/confirm")
+        with sync_session() as s:
+            iid = s.scalars(
+                select(GovernanceItem.id)
+                .join(GovernanceGroup, GovernanceItem.group_id == GovernanceGroup.id)
+                .where(
+                    GovernanceGroup.paper_id == pid,
+                    GovernanceItem.kind == KIND_STRUCTURED,
+                )
+            ).first()
+            approve_item(s, item_id=iid)
+            s.commit()
+        r = client.post(
+            f"/api/question-bank/{iid}/knowledge-point",
+            json={"name": "  "},
+        )
+        assert r.status_code == 400
+        assert "请写下考点名字" in r.text
