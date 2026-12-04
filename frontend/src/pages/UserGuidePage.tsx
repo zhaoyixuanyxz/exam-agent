@@ -76,6 +76,16 @@ export function UserGuidePage() {
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
                   <td className="px-3 py-2">
+                    <Link to="/resources" className={link}>
+                      资料源
+                    </Link>
+                  </td>
+                  <td className="px-3 py-2 text-slate-600">
+                    <Em>外链目录</Em>：组卷站与官方真题栏目入口，点开跳转对方网站，不在此镜像试题。
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2">
                     <Link to="/governance" className={link}>
                       治理
                     </Link>
@@ -218,6 +228,13 @@ export function UserGuidePage() {
                   <td className="px-3 py-2 align-top text-slate-500">当前没有待你处理的那类状态</td>
                   <td className="px-3 py-2 align-top text-slate-600">有题进库、且流程设计会往治理送时才会有</td>
                 </tr>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
+                  <td className="px-3 py-2 align-top font-medium text-slate-800">资料源打不开</td>
+                  <td className="px-3 py-2 align-top text-slate-500">对方网站限制或需登录</td>
+                  <td className="px-3 py-2 align-top text-slate-600">
+                    那是对方网站；这里只给入口，不镜像。
+                  </td>
+                </tr>
                 <tr className="bg-slate-50/50">
                   <td className="px-3 py-2 align-top font-medium text-slate-800">多卷和题库跟聊天不一样</td>
                   <td className="px-3 py-2 align-top text-slate-500">聊天偏对话；Tab 偏「把数据当资产管」</td>
@@ -251,7 +268,9 @@ export function UserGuidePage() {
           </p>
         </section>
 
-        <p className="px-1 text-center text-xs text-slate-500">文档版本：与 V2.3 产品化（工作台 / 题库 / 多卷 / 治理）配套；面向老师备课，以实际界面为准。</p>
+        <p className="px-1 text-center text-xs text-slate-500">
+          文档版本：与 V2.3 产品化（工作台 / 题库 / 多卷 / 治理 / 资料源外链目录）配套；面向老师备课，以实际界面为准。
+        </p>
       </div>
     </div>
   );

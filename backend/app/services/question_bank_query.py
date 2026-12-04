@@ -14,6 +14,7 @@ from app.db.models import (
     ExamPaper,
     GovernanceGroup,
     GovernanceItem,
+    KnowledgePointCanonical,
     QuestionAsset,
     QuestionKnowledgeLink,
 )
@@ -266,6 +267,24 @@ def _bank_item_dto(
     preview = (item.preview_text or "").strip()
     if not stem and preview:
         stem = preview[:200]
+    q_keys = (
+        [str(k).strip() for k in (qa.knowledge_point_keys_json or []) if str(k).strip()]
+        if qa is not None
+        else []
+    )
+    q_name = None
+    if qa is not None:
+        lid = session.scalar(
+            select(QuestionKnowledgeLink.knowledge_point_id).where(
+                QuestionKnowledgeLink.question_asset_id == qa.id
+            )
+        )
+        if lid:
+            kpc = session.get(KnowledgePointCanonical, lid)
+            if kpc is not None:
+                q_name = (kpc.name or "").strip() or (kpc.standard_key or "").strip() or None
+        if not q_name and q_keys:
+            q_name = q_keys[0]
     return BankItemDTO(
         id=item.id,
         kind=item.kind,
@@ -284,6 +303,8 @@ def _bank_item_dto(
         created_at=_dt_iso(item.created_at),
         group_knowledge_point_key=(group.knowledge_point_key if group else None),
         paper_knowledge_point_keys=ordered_knowledge_point_keys(paper) if paper else [],
+        question_knowledge_point_keys=q_keys,
+        question_knowledge_point_name=q_name,
     )
 
 

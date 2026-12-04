@@ -1,0 +1,20 @@
+[
+  {"id":"jyeoo-junior-math","kind":"zujuan","title":"初中数学试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/report","stages":["junior"],"subjects":["math"],"needs_login":true,"note":""},
+  {"id":"jyeoo-junior-physics","kind":"zujuan","title":"初中物理试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/physics/report","stages":["junior"],"subjects":["physics"],"needs_login":true,"note":""},
+  {"id":"jyeoo-junior-chemistry","kind":"zujuan","title":"初中化学试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/chemistry/report","stages":["junior"],"subjects":["chemistry"],"needs_login":true,"note":""},
+  {"id":"jyeoo-junior-biology","kind":"zujuan","title":"初中生物试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/bio/report","stages":["junior"],"subjects":["biology"],"needs_login":true,"note":""},
+  {"id":"jyeoo-senior-math","kind":"zujuan","title":"高中数学试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/math2/report","stages":["senior"],"subjects":["math"],"needs_login":true,"note":""},
+  {"id":"jyeoo-senior-physics","kind":"zujuan","title":"高中物理试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/physics2/report","stages":["senior"],"subjects":["physics"],"needs_login":true,"note":""},
+  {"id":"jyeoo-senior-chemistry","kind":"zujuan","title":"高中化学试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/chemistry2/report","stages":["senior"],"subjects":["chemistry"],"needs_login":true,"note":""},
+  {"id":"jyeoo-senior-biology","kind":"zujuan","title":"高中生物试卷中心","site_name":"菁优网","landing_url":"https://www.jyeoo.com/bio2/report","stages":["senior"],"subjects":["biology"],"needs_login":true,"note":""},
+  {"id":"zxxk-junior-math","kind":"zujuan","title":"初中数学资料","site_name":"学科网","landing_url":"https://sx.zxxk.com/m/js","stages":["junior"],"subjects":["math"],"needs_login":true,"note":""},
+  {"id":"xkw-senior-math","kind":"zujuan","title":"高中数学组卷","site_name":"组卷网","landing_url":"https://zujuan.xkw.com/gzsx/","stages":["senior"],"subjects":["math"],"needs_login":true,"note":""},
+  {"id":"xkw-senior-physics","kind":"zujuan","title":"高中物理组卷","site_name":"组卷网","landing_url":"https://zujuan.xkw.com/gzwl/","stages":["senior"],"subjects":["physics"],"needs_login":true,"note":""},
+  {"id":"21cnjy-junior-math","kind":"zujuan","title":"初中数学手动组卷","site_name":"二一组卷网","landing_url":"https://zujuan.21cnjy.com/question","stages":["junior"],"subjects":["math"],"needs_login":true,"note":""},
+  {"id":"tiku-zujuan-junior","kind":"zujuan","title":"初中组卷题库导航","site_name":"中小学组卷题库","landing_url":"https://tiku.zujuan.com/map/chuzhong","stages":["junior"],"subjects":["math","physics","chemistry","biology"],"needs_login":true,"note":""},
+  {"id":"tiku-zujuan-senior","kind":"zujuan","title":"高中组卷题库导航","site_name":"中小学组卷题库","landing_url":"https://tiku.zujuan.com/map/gaozhong","stages":["senior"],"subjects":["math","physics","chemistry","biology"],"needs_login":true,"note":""},
+  {"id":"neea-gaokao","kind":"zhenti","title":"普通高等学校招生全国统一考试","site_name":"中国教育考试网","landing_url":"https://gaokao.neea.edu.cn/","stages":["senior"],"subjects":["math","physics","chemistry","biology"],"needs_login":false,"note":"高考官方栏目（大纲/试题评析），不是分科试卷下载"},
+  {"id":"bjeea-zkzz","kind":"zhenti","title":"中考中招","site_name":"北京教育考试院","landing_url":"https://www.bjeea.cn/html/zkzz/","stages":["junior"],"subjects":["math","physics","chemistry","biology"],"needs_login":false,"note":"北京中招政策与报名，不是试卷下载"},
+  {"id":"bjeea-gkgz","kind":"zhenti","title":"高考工作","site_name":"北京教育考试院","landing_url":"https://www.bjeea.cn/html/gkgz/index.html","stages":["senior"],"subjects":["math","physics","chemistry","biology"],"needs_login":false,"note":"北京高招工作通知，不是试卷下载"},
+  {"id":"bjeea-hk","kind":"zhenti","title":"高中学业水平考试","site_name":"北京教育考试院","landing_url":"https://www.bjeea.cn/html/hk/","stages":["senior"],"subjects":["math","physics","chemistry","biology"],"needs_login":false,"note":"北京学考报名与成绩通知，不是试卷下载"}
+]

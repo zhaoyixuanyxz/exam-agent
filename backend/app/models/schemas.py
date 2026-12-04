@@ -1269,6 +1269,8 @@ class BankItemDTO(BaseModel):
     created_at: str | None = None
     group_knowledge_point_key: str | None = None
     paper_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_name: str | None = None
 
 
 class QuestionBankListResponse(BaseModel):
@@ -1371,6 +1373,11 @@ class CompilePaperResponse(BaseModel):
     message: str = ""
 
 
+class BankKnowledgePointBody(BaseModel):
+    generate: bool = False
+    name: str | None = None
+
+
 class QuestionAssetPatchRequest(BaseModel):
     qtype: str | None = None
     knowledge_point_ids: list[str] | None = None
@@ -1440,26 +1447,17 @@ class GovernanceRejectBody(BaseModel):
     reason: str = ""
 
 
-class EduPolicyItemDTO(BaseModel):
-    source_id: str
-    source_name: str
+class ResourceDirectoryItemDTO(BaseModel):
+    id: str
+    kind: str
     title: str
-    published_at: datetime
-    canonical_url: str
-    exam_shift: str | None = None
-    item_mix: str | None = None
-    tutoring_focus: str | None = None
-    hints_status: str
+    site_name: str
+    landing_url: str
+    stages: list[str]
+    subjects: list[str]
+    needs_login: bool
+    note: str = ""
 
 
-class EduPolicySourceDTO(BaseModel):
-    source_id: str
-    name: str
-    listing_url: str
-
-
-class EduPolicyListResponse(BaseModel):
-    items: list[EduPolicyItemDTO] = Field(default_factory=list)
-    last_success_at: datetime | None = None
-    sources: list[EduPolicySourceDTO] = Field(default_factory=list)
-    source_status: dict[str, str] = Field(default_factory=dict)
+class ResourceDirectoryListResponse(BaseModel):
+    items: list[ResourceDirectoryItemDTO] = Field(default_factory=list)
