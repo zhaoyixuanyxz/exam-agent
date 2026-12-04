@@ -15,6 +15,7 @@ from app.api.knowledge_v23 import router as knowledge_v23_router
 from app.api.multi_paper import router as multi_paper_router
 from app.api.paper_sets_v23 import router as paper_sets_v23_router
 from app.api.question_bank_v23 import router as question_bank_v23_router
+from app.api.resource_directory import router as resource_directory_router
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
@@ -53,6 +54,7 @@ app.include_router(knowledge_v23_router)
 app.include_router(paper_sets_v23_router)
 app.include_router(users_v23_router)
 app.include_router(governance_router)
+app.include_router(resource_directory_router)
 app.mount(
     "/export-files",
     StaticFiles(directory=settings.export_dir.as_posix()),

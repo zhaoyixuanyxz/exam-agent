@@ -15,3 +15,44 @@ def test_edu_policy_route_404():
     with TestClient(app) as client:
         r = client.get("/api/edu-policy")
         assert r.status_code == 404
+
+
+FORBIDDEN_KEYS = {"body", "html", "exam_shift", "item_mix", "tutoring_focus"}
+
+
+def test_get_resource_directory_zhenti():
+    with TestClient(app) as client:
+        r = client.get("/api/resource-directory", params={"kind": "zhenti"})
+        assert r.status_code == 200
+        payload = r.json()
+        assert set(payload.keys()) == {"items"}
+        ids = [row["id"] for row in payload["items"]]
+        assert ids == ["neea-gaokao", "bjeea-zkzz", "bjeea-gkgz", "bjeea-hk"]
+        blob = r.text
+        for key in FORBIDDEN_KEYS:
+            assert f'"{key}"' not in blob
+        for row in payload["items"]:
+            assert set(row.keys()) == {
+                "id",
+                "kind",
+                "title",
+                "site_name",
+                "landing_url",
+                "stages",
+                "subjects",
+                "needs_login",
+                "note",
+            }
+
+
+def test_get_unknown_kind_empty_items():
+    with TestClient(app) as client:
+        r = client.get("/api/resource-directory", params={"kind": "nope"})
+        assert r.status_code == 200
+        assert r.json() == {"items": []}
+
+
+def test_post_resource_directory_not_allowed():
+    with TestClient(app) as client:
+        r = client.post("/api/resource-directory")
+        assert r.status_code in (404, 405)

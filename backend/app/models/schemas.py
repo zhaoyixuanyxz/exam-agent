@@ -1440,3 +1440,19 @@ class GovernanceGroupDetail(GovernanceGroupListItem):
 
 class GovernanceRejectBody(BaseModel):
     reason: str = ""
+
+
+class ResourceDirectoryItemDTO(BaseModel):
+    id: str
+    kind: str
+    title: str
+    site_name: str
+    landing_url: str
+    stages: list[str]
+    subjects: list[str]
+    needs_login: bool
+    note: str = ""
+
+
+class ResourceDirectoryListResponse(BaseModel):
+    items: list[ResourceDirectoryItemDTO] = Field(default_factory=list)
