@@ -1,7 +1,7 @@
 ---
 artifact: design
 created: 2026-12-04
-status: draft
+status: approved
 depends_on:
   - docs/superpowers/specs/2026-12-03-governance-intake-gate-design.md
   - docs/superpowers/specs/2026-12-03-bank-remix-design.md
