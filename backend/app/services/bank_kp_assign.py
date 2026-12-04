@@ -5,7 +5,9 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import KnowledgePointCanonical
+from app.db.models import KnowledgePointCanonical, QuestionAsset
+from app.models.schemas import QuestionAssetPatchRequest
+from app.services.question_patch import apply_question_patch
 
 
 def normalize_kp_name(name: str) -> str:
@@ -41,4 +43,24 @@ def upsert_canonical_by_name(
     )
     session.add(kpc)
     session.flush()
+    return kpc
+
+
+def assign_named_knowledge_point(
+    session: Session,
+    *,
+    qa: QuestionAsset,
+    name: str,
+    subject: str | None,
+    actor_user_id: str,
+    link_raw_key: str = "manual",
+) -> KnowledgePointCanonical:
+    kpc = upsert_canonical_by_name(session, name=name, subject=subject)
+    apply_question_patch(
+        session,
+        qa=qa,
+        body=QuestionAssetPatchRequest(knowledge_point_ids=[kpc.id]),
+        actor_user_id=actor_user_id,
+        link_raw_key=link_raw_key,
+    )
     return kpc

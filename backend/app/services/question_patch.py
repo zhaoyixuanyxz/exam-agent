@@ -19,6 +19,7 @@ def apply_question_patch(
     qa: QuestionAsset,
     body: QuestionAssetPatchRequest,
     actor_user_id: str,
+    link_raw_key: str = "manual",
 ) -> None:
     if body.qtype is not None:
         qa.qtype = str(body.qtype)
@@ -51,7 +52,7 @@ def apply_question_patch(
                     id=str(uuid.uuid4()),
                     question_asset_id=qa.id,
                     knowledge_point_id=str(kpc.id),
-                    raw_key="manual",
+                    raw_key=link_raw_key,
                 )
             )
             sk = (kpc.standard_key or "").strip()
