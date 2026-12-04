@@ -6,6 +6,7 @@ import { BANK_KIND_OPTIONS, defaultBankKind, type BankKind } from "../constants/
 import { TEACHER_SUBJECTS, type TeacherSubject } from "../constants/subjects";
 import {
   catalogEmptyMessage,
+  fillBlankMessage,
   filterCanonicalByQuery,
   noMatchMessage,
   type CanonicalOpt,
@@ -101,6 +102,7 @@ export function QuestionBankPage() {
   const [kpEditing, setKpEditing] = useState(false);
   const [kpBusy, setKpBusy] = useState(false);
   const [kpMsg, setKpMsg] = useState<string | null>(null);
+  const [kpDraft, setKpDraft] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,10 +137,47 @@ export function QuestionBankPage() {
     setIncludeFigures(true);
   }, [sel?.id]);
 
+  const applyBankItem = useCallback((d: BankItemDTO) => {
+    setSel(d);
+    setData((prev) => {
+      if (!prev) return prev;
+      const idx = prev.items.findIndex((x) => x.id === d.id);
+      if (idx < 0) return prev;
+      const items = prev.items.slice();
+      items[idx] = d;
+      return { ...prev, items };
+    });
+  }, []);
+
+  const postKnowledgePoint = useCallback(
+    async (body: { generate?: boolean; name?: string }) => {
+      if (!sel || kpBusy) return;
+      setKpBusy(true);
+      setKpMsg(null);
+      try {
+        const d = await apiPost<BankItemDTO>(
+          `/api/question-bank/${sel.id}/knowledge-point`,
+          body,
+        );
+        applyBankItem(d);
+        setKpEditing(false);
+        setKpPicked(null);
+        setKpQuery("");
+        setKpDraft("");
+      } catch (e) {
+        setKpMsg(e instanceof Error ? e.message : "保存失败");
+      } finally {
+        setKpBusy(false);
+      }
+    },
+    [applyBankItem, kpBusy, sel],
+  );
+
   useEffect(() => {
     setKpQuery("");
     setKpPicked(null);
     setKpMsg(null);
+    setKpDraft("");
     if (!sel?.id) {
       setKpCatalog(null);
       setKpEditing(false);
@@ -166,15 +205,7 @@ export function QuestionBankPage() {
     try {
       await apiPatch(`/api/question-bank/${sel.id}`, { knowledge_point_ids: [kpPicked] });
       const d = await apiGet<BankItemDTO>(`/api/question-bank/${sel.id}`);
-      setSel(d);
-      setData((prev) => {
-        if (!prev) return prev;
-        const idx = prev.items.findIndex((x) => x.id === d.id);
-        if (idx < 0) return prev;
-        const items = prev.items.slice();
-        items[idx] = d;
-        return { ...prev, items };
-      });
+      applyBankItem(d);
       setKpEditing(false);
       setKpPicked(null);
       setKpQuery("");
@@ -183,7 +214,7 @@ export function QuestionBankPage() {
     } finally {
       setKpBusy(false);
     }
-  }, [kpBusy, kpPicked, sel]);
+  }, [applyBankItem, kpBusy, kpPicked, sel]);
 
   const selectById = useCallback(
     async (id: string) => {
@@ -381,13 +412,6 @@ export function QuestionBankPage() {
                   <p className="text-xs font-medium text-slate-700">标准考点</p>
                   {kpCatalog === null ? (
                     <p className="text-xs text-slate-500">加载考点列表…</p>
-                  ) : kpCatalog.length === 0 ? (
-                    <p className="text-xs text-slate-600">
-                      {catalogEmptyMessage}
-                      <Link className="ml-1 text-violet-600 underline" to="/">
-                        去工作台
-                      </Link>
-                    </p>
                   ) : !kpEditing && questionKpKeys.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
                       <span>
@@ -397,10 +421,19 @@ export function QuestionBankPage() {
                         type="button"
                         disabled={kpBusy}
                         className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        onClick={() => void postKnowledgePoint({ generate: true })}
+                      >
+                        再生成
+                      </button>
+                      <button
+                        type="button"
+                        disabled={kpBusy}
+                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                         onClick={() => {
                           setKpEditing(true);
                           setKpPicked(null);
                           setKpQuery("");
+                          setKpDraft("");
                           setKpMsg(null);
                         }}
                       >
@@ -409,62 +442,114 @@ export function QuestionBankPage() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <label className="block text-xs text-slate-600">
-                        搜索考点
-                        <input
-                          className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 shadow-sm"
-                          value={kpQuery}
-                          disabled={kpBusy}
-                          placeholder="名称或标准编号"
-                          onChange={(e) => setKpQuery(e.target.value)}
-                        />
-                      </label>
-                      <ul className="max-h-40 space-y-0.5 overflow-auto rounded-lg border border-slate-200/80 bg-white p-1">
-                        {kpFiltered.map((row) => (
-                          <li key={row.id}>
-                            <button
-                              type="button"
-                              disabled={kpBusy}
-                              className={`w-full rounded px-2 py-1.5 text-left text-xs ${
-                                kpPicked === row.id
-                                  ? "bg-violet-100 text-violet-900"
-                                  : "text-slate-700 hover:bg-slate-50"
-                              }`}
-                              onClick={() => setKpPicked(row.id)}
-                            >
-                              {row.name}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      {kpQuery.trim() && kpFiltered.length === 0 && (
-                        <p className="text-xs text-slate-600">{noMatchMessage}</p>
+                      {kpCatalog.length === 0 && (
+                        <p className="text-xs text-slate-600">{catalogEmptyMessage}</p>
                       )}
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={!kpPicked || kpBusy}
-                          className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
-                          onClick={() => void saveKnowledgePoint()}
-                        >
-                          保存
-                        </button>
-                        {questionKpKeys.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={kpBusy}
+                        className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                        onClick={() => void postKnowledgePoint({ generate: true })}
+                      >
+                        生成考点
+                      </button>
+                      <label className="block text-xs text-slate-600">
+                        自填考点名
+                        <div className="mt-1 flex flex-wrap gap-2">
+                          <input
+                            className="min-w-[12rem] flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 shadow-sm"
+                            value={kpDraft}
+                            disabled={kpBusy}
+                            placeholder="例如：二次根式"
+                            onChange={(e) => setKpDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return;
+                              const trimmed = kpDraft.trim();
+                              if (!trimmed) {
+                                setKpMsg(fillBlankMessage);
+                                return;
+                              }
+                              void postKnowledgePoint({ name: trimmed });
+                            }}
+                          />
                           <button
                             type="button"
                             disabled={kpBusy}
                             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                             onClick={() => {
-                              setKpEditing(false);
-                              setKpPicked(null);
-                              setKpQuery("");
-                              setKpMsg(null);
+                              const trimmed = kpDraft.trim();
+                              if (!trimmed) {
+                                setKpMsg(fillBlankMessage);
+                                return;
+                              }
+                              void postKnowledgePoint({ name: trimmed });
                             }}
                           >
-                            取消
+                            确定
                           </button>
-                        )}
-                      </div>
+                        </div>
+                      </label>
+                      {kpCatalog.length > 0 && (
+                        <>
+                          <label className="block text-xs text-slate-600">
+                            搜索考点
+                            <input
+                              className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 shadow-sm"
+                              value={kpQuery}
+                              disabled={kpBusy}
+                              placeholder="名称或标准编号"
+                              onChange={(e) => setKpQuery(e.target.value)}
+                            />
+                          </label>
+                          <ul className="max-h-40 space-y-0.5 overflow-auto rounded-lg border border-slate-200/80 bg-white p-1">
+                            {kpFiltered.map((row) => (
+                              <li key={row.id}>
+                                <button
+                                  type="button"
+                                  disabled={kpBusy}
+                                  className={`w-full rounded px-2 py-1.5 text-left text-xs ${
+                                    kpPicked === row.id
+                                      ? "bg-violet-100 text-violet-900"
+                                      : "text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                  onClick={() => setKpPicked(row.id)}
+                                >
+                                  {row.name}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          {kpQuery.trim() && kpFiltered.length === 0 && (
+                            <p className="text-xs text-slate-600">{noMatchMessage}</p>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={!kpPicked || kpBusy}
+                              className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                              onClick={() => void saveKnowledgePoint()}
+                            >
+                              保存
+                            </button>
+                            {questionKpKeys.length > 0 && (
+                              <button
+                                type="button"
+                                disabled={kpBusy}
+                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                onClick={() => {
+                                  setKpEditing(false);
+                                  setKpPicked(null);
+                                  setKpQuery("");
+                                  setKpDraft("");
+                                  setKpMsg(null);
+                                }}
+                              >
+                                取消
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                   {kpMsg && <p className="text-xs text-red-600">{kpMsg}</p>}
