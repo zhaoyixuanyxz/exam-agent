@@ -25,4 +25,11 @@ describe("multi-paper comparison UI retired", () => {
     assert.doesNotMatch(src, /onOpenMultiPaper/);
     assert.doesNotMatch(src, /多卷分析/);
   });
+
+  it("UserGuidePage does not send teachers to /multi", () => {
+    const src = readFileSync(join(dir, "../pages/UserGuidePage.tsx"), "utf8");
+    assert.doesNotMatch(src, /\/multi/);
+    assert.doesNotMatch(src, /多卷分析/);
+    assert.doesNotMatch(src, /比卷/);
+  });
 });
