@@ -118,7 +118,7 @@ def test_get_remix_job_shape():
         assert set(data.keys()) >= {"job_id", "status", "governance_group_id", "message"}
         assert data["job_id"] == body["job_id"]
         assert data["status"] == "succeeded"
-        assert data["governance_group_id"]
+        assert data.get("governance_group_id") in (None, "")
 
 
 def test_remix_jobs_route_not_asset_detail():

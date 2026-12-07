@@ -5,10 +5,8 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Header, Query
-from sqlalchemy import select
-
 from app.api.deps import get_or_ensure_user
-from app.db.models import AppUser, GovernanceGroup, RemixJob
+from app.db.models import AppUser, RemixJob
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
@@ -85,11 +83,11 @@ def _execute_remix(
                 s.commit()
                 return
             if remix_kind == "similar_question":
-                gen_id = run_similar(
+                out = run_similar(
                     s, user, item_id, int(params["count"]), job_id=job_id
                 )
             elif remix_kind == "explainer_paper":
-                gen_id = run_explainer_paper(
+                out = run_explainer_paper(
                     s,
                     user,
                     item_id,
@@ -98,7 +96,7 @@ def _execute_remix(
                     job_id=job_id,
                 )
             elif remix_kind == "knowledge_practice":
-                gen_id = run_practice(
+                out = run_practice(
                     s,
                     user,
                     item_id,
@@ -114,12 +112,9 @@ def _execute_remix(
             if not job_is_running(s, job_id):
                 s.rollback()
                 return
-            grp = s.scalar(
-                select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id)
-            )
-            if grp is None:
+            if not isinstance(out, dict) or not out.get("questions"):
                 mark_failed(s, job_id, _MSG_GEN_FAILED)
-            elif not mark_succeeded(s, job_id, governance_group_id=grp.id):
+            elif not mark_succeeded(s, job_id, result=out):
                 s.rollback()
                 return
             s.commit()

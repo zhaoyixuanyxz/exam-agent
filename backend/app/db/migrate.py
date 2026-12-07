@@ -218,3 +218,6 @@ def apply_sqlite_remix_jobs(connection: Connection) -> None:
             "ON remix_jobs(source_item_id) WHERE status = 'running'"
         )
     )
+    cols = {row[1] for row in connection.execute(text("PRAGMA table_info(remix_jobs)"))}
+    if "result_json" not in cols:
+        connection.execute(text("ALTER TABLE remix_jobs ADD COLUMN result_json TEXT"))
