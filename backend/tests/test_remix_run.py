@@ -199,15 +199,56 @@ def test_kind_mismatch_raises_remix_error():
             assert exc.value.status_code == 409
 
 
-def test_structured_missing_approach():
+def test_structured_missing_approach_runs_without_method_lock():
     with TestClient(app) as client:
         _, _, item_id, _ = _approved_structured(client, explanation="")
-        with sync_session() as s:
-            user = _default_user(s)
-            with pytest.raises(RemixError) as exc:
-                run_similar(s, user, item_id, count=1)
-            assert exc.value.message == "请先把解析补成思路、解答、相关知识点"
-            assert exc.value.status_code == 400
+        captured: dict = {}
+
+        def fake_gen(*args, **kwargs):
+            captured["extra"] = kwargs.get("extra_instructions") or ""
+            return _questions(kwargs.get("n", 1), "新题")
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen), patch(
+            "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+        ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+            with sync_session() as s:
+                user = _default_user(s)
+                gen_id = run_similar(s, user, item_id, count=1)
+                s.commit()
+                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
+        extra = captured.get("extra") or ""
+        assert "考法必须是" not in extra
+        assert "禁止照抄原题" in extra
+        assert "填空" in extra
+        snap = g.config_snapshot_json or {}
+        assert snap.get("remix_kind") == "similar_question"
+        assert snap.get("approach_text") == ""
+        assert g.status == "pending_review"
+
+
+def test_similar_with_approach_locks_method():
+    with TestClient(app) as client:
+        _, _, item_id, _ = _approved_structured(
+            client, explanation="【思路】先配方再开方\n【解答】1\n【相关知识点】二次根式"
+        )
+        captured: dict = {}
+
+        def fake_gen(*args, **kwargs):
+            captured["extra"] = kwargs.get("extra_instructions") or ""
+            return _questions(kwargs.get("n", 1), "新题")
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=fake_gen), patch(
+            "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+        ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+            with sync_session() as s:
+                user = _default_user(s)
+                gen_id = run_similar(s, user, item_id, count=1)
+                s.commit()
+                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
+        extra = captured.get("extra") or ""
+        assert "考法必须是：先配方再开方" in extra
+        snap = g.config_snapshot_json or {}
+        assert snap.get("approach_text") == "先配方再开方"
 
 
 def test_similar_success_creates_pending_group():
