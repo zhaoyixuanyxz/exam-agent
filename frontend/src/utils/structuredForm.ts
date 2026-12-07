@@ -32,7 +32,7 @@ export function qtypeHasOptions(qtype: string): boolean {
 }
 
 export function qtypeSelectValues(current: string): string[] {
-  const base = [...CANONICAL_QTYPES];
+  const base: string[] = [...CANONICAL_QTYPES];
   const t = (current || "").trim();
   if (t && !base.includes(t as (typeof CANONICAL_QTYPES)[number])) base.push(t);
   return base;
