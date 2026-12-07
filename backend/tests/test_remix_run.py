@@ -225,17 +225,12 @@ def test_structured_missing_approach_runs_without_method_lock():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_similar(s, user, item_id, count=1)
+                run_similar(s, user, item_id, count=1)
                 s.commit()
-                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         extra = captured.get("extra") or ""
         assert "考法必须是" not in extra
         assert "禁止照抄原题" in extra
         assert "填空" in extra
-        snap = g.config_snapshot_json or {}
-        assert snap.get("remix_kind") == "similar_question"
-        assert snap.get("approach_text") == ""
-        assert g.status == "pending_review"
 
 
 def test_similar_with_approach_locks_method():
@@ -254,20 +249,18 @@ def test_similar_with_approach_locks_method():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_similar(s, user, item_id, count=1)
+                run_similar(s, user, item_id, count=1)
                 s.commit()
-                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         extra = captured.get("extra") or ""
         assert "考法必须是：先配方再开方" in extra
-        snap = g.config_snapshot_json or {}
-        assert snap.get("approach_text") == "先配方再开方"
 
 
-def test_similar_success_creates_pending_group():
+def test_similar_success_does_not_create_governance_group():
     with TestClient(app) as client:
         cid, _, item_id, _ = _approved_structured(client)
-        bank_before = client.get("/api/question-bank", params={"conversation_id": cid})
-        assert bank_before.json()["total"] == 1
+        n_before = None
+        with sync_session() as s:
+            n_before = s.scalar(select(func.count()).select_from(GovernanceGroup))
 
         def fake_gen(*args, **kwargs):
             return _questions(kwargs.get("n", 3), "新题")
@@ -277,15 +270,19 @@ def test_similar_success_creates_pending_group():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_similar(s, user, item_id, count=3)
+                out = run_similar(s, user, item_id, count=3)
                 s.commit()
-        assert gen_id
+        assert isinstance(out, dict)
+        assert len(out.get("questions") or []) == 3
+        assert (out.get("questions") or [])[0].get("stem")
+        assert (out.get("practice_download_url") or "").startswith("/export-files/")
+        assert (out.get("answer_download_url") or "").startswith("/export-files/")
+        assert out.get("remix_kind") == "similar_question"
         with sync_session() as s:
-            g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
-            assert g is not None
-            assert g.status == "pending_review"
-        bank_after = client.get("/api/question-bank", params={"conversation_id": cid})
-        assert bank_after.json()["total"] == 1
+            n_after = s.scalar(select(func.count()).select_from(GovernanceGroup))
+        assert n_after == n_before
+        bank = client.get("/api/question-bank", params={"conversation_id": cid})
+        assert bank.json()["total"] == 1
 
 
 def test_similar_too_close_fails_without_new_group():
@@ -346,15 +343,13 @@ def test_explainer_two_kps_calls_generate_twice():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_explainer_paper(s, user, iid, difficulty="medium", include_figures=False)
+                out = run_explainer_paper(s, user, iid, difficulty="medium", include_figures=False)
                 s.commit()
-                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         assert len(calls) == 2
-        assert g.knowledge_point_key is None
-        snap = g.config_snapshot_json or {}
-        assert snap.get("source_kind") == "knowledge_explainer"
-        assert snap.get("knowledge_point_keys") == ["kp_a", "kp_b"]
-        assert snap.get("include_figures") is False
+        assert isinstance(out, dict)
+        assert out.get("remix_kind") == "explainer_paper"
+        assert len(out.get("questions") or []) == 2
+        assert (out.get("practice_download_url") or "").startswith("/export-files/")
         assert all(c[1] == 1 for c in calls)
         assert "本题必须只考该考点" in calls[0][2]
 
@@ -396,18 +391,15 @@ def test_practice_single_kp_count_two():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_practice(s, user, iid, count=2, difficulty="hard", include_figures=False)
+                out = run_practice(s, user, iid, count=2, difficulty="hard", include_figures=False)
                 s.commit()
-                g = s.scalar(select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id))
         assert captured["n"] == 2
         assert captured.get("difficulty") == "hard"
         assert captured.get("include_figures") is False
-        assert g.knowledge_point_key == "kp_a"
-        snap = g.config_snapshot_json or {}
-        assert snap.get("difficulty") == "hard"
-        assert snap.get("include_figures") is False
-        assert snap.get("knowledge_point_keys") == ["kp_a"]
-        assert snap.get("source_kind") == "practice_questions"
+        assert isinstance(out, dict)
+        assert out.get("remix_kind") == "knowledge_practice"
+        assert len(out.get("questions") or []) == 2
+        assert (out.get("practice_download_url") or "").startswith("/export-files/")
 
 
 def test_similar_rejects_wrong_qtype_or_thin_outline():
@@ -572,9 +564,10 @@ def test_practice_does_not_compare_exam_stems_when_preview_empty():
         ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
             with sync_session() as s:
                 user = _default_user(s)
-                gen_id = run_practice(s, user, iid, count=1, difficulty="medium", include_figures=False)
+                out = run_practice(s, user, iid, count=1, difficulty="medium", include_figures=False)
                 s.commit()
-        assert gen_id
+        assert isinstance(out, dict)
+        assert len(out.get("questions") or []) == 1
 
 
 def test_practice_compares_preview_stems():

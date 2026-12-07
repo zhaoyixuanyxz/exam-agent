@@ -6,9 +6,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.agent.tools import commit_practice_artifacts
 from app.db.models import ExamPaper
 from app.models.schemas import PracticeSet
+from app.services.artifact_url import artifact_download_url
 from app.services.pdf_render import render_answer_pdf, render_practice_pdf
 from app.services.storage import export_dir_for_conversation
 
@@ -21,11 +21,10 @@ def persist_practice_set(
     knowledge_point_key: str | None,
     snapshot: dict[str, Any],
     display_title: str,
-) -> str:
+) -> dict[str, Any]:
     out_dir = export_dir_for_conversation(paper.conversation_id)
     out_dir.mkdir(parents=True, exist_ok=True)
     gid = str(uuid.uuid4())
-    snap = {**snapshot, "generation_id": gid}
     safe = "remix_" + gid[:8]
     q_path = out_dir / f"{safe}.pdf"
     a_path = out_dir / f"{safe}_answers.pdf"
@@ -42,22 +41,18 @@ def persist_practice_set(
         title=display_title,
         include_figures=True,
     )
-    display_a = (
-        display_title.replace("练习", "参考答案")
-        if "练习" in display_title
-        else display_title + " · 答案"
-    )
-    commit_practice_artifacts(
-        session,
-        paper=paper,
-        knowledge_point_key=knowledge_point_key,
-        question_path=q_path,
-        answer_path=a_path,
-        output_mode="questions_and_answers",
-        display_q=display_title,
-        display_a=display_a,
-        source_tool="bank_remix",
-        snapshot=snap,
-        generation_id=gid,
-    )
-    return gid
+    questions = [
+        {
+            "qtype": q.qtype,
+            "stem": q.stem,
+            "options": list(q.options or []),
+            "answer_outline": q.answer_outline,
+        }
+        for q in practice.questions
+    ]
+    return {
+        "remix_kind": str((snapshot or {}).get("remix_kind") or ""),
+        "questions": questions,
+        "practice_download_url": artifact_download_url(q_path.as_posix()),
+        "answer_download_url": artifact_download_url(a_path.as_posix()),
+    }

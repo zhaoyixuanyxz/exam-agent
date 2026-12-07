@@ -231,7 +231,7 @@ def run_similar(
     item_id: str,
     count: int,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_similar(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_STRUCTURED)
@@ -347,7 +347,7 @@ def run_explainer_paper(
     difficulty: str,
     include_figures: bool,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_explainer_paper(session, user, item_id)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_KNOWLEDGE)
@@ -462,7 +462,7 @@ def run_practice(
     difficulty: str,
     include_figures: bool,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_practice(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_PRACTICE_Q)
