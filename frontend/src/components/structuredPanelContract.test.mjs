@@ -4,20 +4,20 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
-const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "StructuredResultPanel.tsx"), "utf8");
+const src = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "StructuredResultPanel.tsx"),
+  "utf8",
+);
 
-describe("StructuredResultPanel form editor", () => {
-  it("does not mount a JSON advanced editor", () => {
+describe("StructuredResultPanel preview only", () => {
+  it("has no form editor or JSON dump", () => {
     assert.doesNotMatch(src, /高级编辑/);
-    assert.doesNotMatch(src, /structured JSON/);
-    assert.doesNotMatch(src, /JSON\.stringify\(j\.parsed_json/);
-    assert.match(src, /paperFromParsed/);
-    assert.match(src, /paperToParsed/);
-    assert.match(src, /加一题/);
-  });
-
-  it("save errors use messageFromHttpBody not raw JSON", () => {
-    assert.match(src, /messageFromHttpBody/);
-    assert.doesNotMatch(src, /setSaveErr\(t \|\|/);
+    assert.doesNotMatch(src, /保存修改/);
+    assert.doesNotMatch(src, /加一题/);
+    assert.doesNotMatch(src, /paperToParsed/);
+    assert.doesNotMatch(src, /method: "PATCH"/);
+    assert.match(src, /MathText/);
+    assert.match(src, /重新结构化/);
+    assert.match(src, /公式显示不对时/);
   });
 });
