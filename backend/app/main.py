@@ -59,6 +59,24 @@ app.mount(
     name="export-files",
 )
 
+# Unmatched /api/* → 404 (before SPA GET catch-all, which would otherwise yield 405 on POST).
+_API_TOMBSTONE_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+
+
+@app.api_route("/api", methods=_API_TOMBSTONE_METHODS, include_in_schema=False)
+async def _api_unmatched_root() -> None:
+    raise HTTPException(404)
+
+
+@app.api_route(
+    "/api/{full_path:path}",
+    methods=_API_TOMBSTONE_METHODS,
+    include_in_schema=False,
+)
+async def _api_unmatched(full_path: str) -> None:  # noqa: ARG001
+    raise HTTPException(404)
+
+
 # Docker / VPS：单容器托管前端静态资源（见 Dockerfile、docker-compose.yml）
 _SERVE_STATIC = os.getenv("EXAM_AGENT_SERVE_STATIC", "").strip() in ("1", "true", "yes")
 _STATIC_DIR = Path(os.getenv("EXAM_AGENT_STATIC_DIR", "/app/static"))
