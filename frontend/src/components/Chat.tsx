@@ -783,6 +783,7 @@ export function Chat({
             )}
           </div>
         )}
+            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
             <ArtifactCenter
               items={displayArtifacts}
               busy={busy}
@@ -1018,7 +1019,6 @@ export function Chat({
           )}
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
 
           <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
@@ -1112,7 +1112,7 @@ export function Chat({
           </div>
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col md:h-auto max-md:max-h-[min(70vh,32rem)]">
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden max-md:h-[min(70vh,32rem)] md:h-full">
           <StructuredResultPanel
             conversationId={conversationId}
             paperId={targetPaperId}

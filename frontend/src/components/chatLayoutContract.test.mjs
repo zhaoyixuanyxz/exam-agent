@@ -21,10 +21,15 @@ describe("Chat workbench split layout", () => {
     assert.ok(scrollStart >= 0 && composerStart > scrollStart);
     const leftColumnScroll = src.slice(scrollStart, composerStart);
     assert.match(leftColumnScroll, /<ArtifactCenter/);
+    assert.match(leftColumnScroll, /按页拆分/);
     assert.ok(leftColumnScroll.includes("overflow-y-auto"));
-    assert.ok(
-      leftColumnScroll.indexOf("<ArtifactCenter") <
-        leftColumnScroll.indexOf("ref={bottomRef}"),
-    );
+    const bottomRefIdx = leftColumnScroll.indexOf("ref={bottomRef}");
+    const artifactIdx = leftColumnScroll.indexOf("<ArtifactCenter");
+    assert.ok(bottomRefIdx >= 0 && artifactIdx > bottomRefIdx);
+  });
+
+  it("gives the structured preview column a definite height on narrow viewports", () => {
+    assert.match(src, /max-md:h-\[min\(70vh,32rem\)\]/);
+    assert.match(src, /md:h-full/);
   });
 });

@@ -16,9 +16,21 @@ describe("StructuredResultPanel preview only", () => {
     assert.doesNotMatch(src, /加一题/);
     assert.doesNotMatch(src, /paperToParsed/);
     assert.doesNotMatch(src, /method: "PATCH"/);
+    assert.doesNotMatch(src, /paperFromParsed\(\s*\{\s*\}\s*\)/);
+    assert.doesNotMatch(src, /paperFromParsed\([^)]*\?\?\s*\{\s*\}\)/);
     assert.match(src, /MathText/);
     assert.match(src, /重新结构化/);
     assert.match(src, /公式显示不对时/);
+    assert.match(src, /还没有结构化结果/);
+  });
+
+  it("uses one scrollport for preview body under the panel title", () => {
+    const titleIdx = src.indexOf("结构化结果");
+    const scrollIdx = src.indexOf("min-h-0 flex-1 overflow-y-auto");
+    assert.ok(titleIdx >= 0 && scrollIdx > titleIdx);
+    const confirmIdx = src.indexOf("确认结构化结果");
+    assert.ok(scrollIdx >= 0 && confirmIdx > scrollIdx);
+    assert.equal([...src.matchAll(/overflow-y-auto/g)].length, 1);
   });
 
   it("numbers questions continuously across sections", () => {
