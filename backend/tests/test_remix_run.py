@@ -43,7 +43,8 @@ def _approved_structured(
     explanation="【思路】先画图\n【解答】等于5\n【相关知识点】勾股",
     kp_keys=None,
 ):
-    kp_keys = kp_keys or ["kp_a"]
+    if kp_keys is None:
+        kp_keys = ["kp_a"]
     cid = client.post("/api/conversations").json()["conversation_id"]
     parsed = {
         "title": "t",
@@ -197,6 +198,17 @@ def test_kind_mismatch_raises_remix_error():
                 run_similar(s, user, explainer_iid, count=3)
             assert exc.value.message == "请从对应的题目或说明发起"
             assert exc.value.status_code == 409
+
+
+def test_similar_missing_keys_still_400():
+    with TestClient(app) as client:
+        _, _, item_id, _ = _approved_structured(client, kp_keys=[])
+        with sync_session() as s:
+            user = _default_user(s)
+            with pytest.raises(RemixError) as exc:
+                run_similar(s, user, item_id, count=1)
+            assert exc.value.message == "请先补考点再复刻"
+            assert exc.value.status_code == 400
 
 
 def test_structured_missing_approach_runs_without_method_lock():
