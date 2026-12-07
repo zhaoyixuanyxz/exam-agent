@@ -783,18 +783,15 @@ export function Chat({
             )}
           </div>
         )}
-            <div ref={bottomRef} />
-          </div>
+            <ArtifactCenter
+              items={displayArtifacts}
+              busy={busy}
+              onRegenerateFromArtifact={handleRegenerateFromArtifact}
+              onDeleteArtifact={handleDeleteArtifact}
+            />
 
-          <ArtifactCenter
-            items={displayArtifacts}
-            busy={busy}
-            onRegenerateFromArtifact={handleRegenerateFromArtifact}
-            onDeleteArtifact={handleDeleteArtifact}
-          />
-
-          {splitTarget && (
-            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
+            {splitTarget && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
           <div className="font-medium text-slate-800">
             按页拆分 PDF（目标材料 id：{splitTarget.id.slice(0, 8)}…）
             {(splitTarget.anthology_split_status || "none") !== "none" ? (
@@ -1019,8 +1016,10 @@ export function Chat({
           {uncoveredHint && (
             <p className="mt-1 whitespace-pre-wrap text-amber-900">{uncoveredHint}</p>
           )}
-            </div>
-          )}
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
 
           <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
         <div className="flex flex-wrap gap-2 text-xs text-slate-600">

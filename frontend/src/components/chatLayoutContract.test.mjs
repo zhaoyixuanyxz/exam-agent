@@ -12,4 +12,19 @@ describe("Chat workbench split layout", () => {
     assert.match(src, /md:grid-cols-2/);
     assert.match(src, /StructuredResultPanel/);
   });
+
+  it("keeps artifact and split UI inside the chat scroller above the composer", () => {
+    const composerMarker =
+      "shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80";
+    const scrollStart = src.indexOf("ref={chatScrollRef}");
+    const composerStart = src.indexOf(composerMarker);
+    assert.ok(scrollStart >= 0 && composerStart > scrollStart);
+    const leftColumnScroll = src.slice(scrollStart, composerStart);
+    assert.match(leftColumnScroll, /<ArtifactCenter/);
+    assert.ok(leftColumnScroll.includes("overflow-y-auto"));
+    assert.ok(
+      leftColumnScroll.indexOf("<ArtifactCenter") <
+        leftColumnScroll.indexOf("ref={bottomRef}"),
+    );
+  });
 });
