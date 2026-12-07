@@ -1271,6 +1271,7 @@ class BankItemDTO(BaseModel):
     paper_knowledge_point_keys: list[str] = Field(default_factory=list)
     question_knowledge_point_keys: list[str] = Field(default_factory=list)
     question_knowledge_point_name: str | None = None
+    has_similar_approach: bool = False
 
 
 class QuestionBankListResponse(BaseModel):

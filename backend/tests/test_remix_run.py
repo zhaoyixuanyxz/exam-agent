@@ -594,3 +594,17 @@ def test_practice_compares_preview_stems():
                 with pytest.raises(RemixJobFailed) as exc:
                     run_practice(s, user, iid, count=1, difficulty="medium", include_figures=False)
                 assert exc.value.message == "与来源题过于接近，未入库"
+
+
+def test_bank_item_has_similar_approach_flag():
+    with TestClient(app) as client:
+        _, _, with_id, _ = _approved_structured(
+            client, explanation="【思路】先画图\n【解答】1\n【相关知识点】勾股"
+        )
+        _, _, empty_id, _ = _approved_structured(client, explanation="")
+        got = client.get(f"/api/question-bank/{with_id}")
+        empty = client.get(f"/api/question-bank/{empty_id}")
+        assert got.status_code == 200
+        assert got.json().get("has_similar_approach") is True
+        assert empty.status_code == 200
+        assert empty.json().get("has_similar_approach") is False

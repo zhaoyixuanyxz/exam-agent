@@ -24,6 +24,7 @@ from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.artifact_url import artifact_download_url
 from app.services.governance_kinds import KIND_STRUCTURED, SOURCE_CHAT, STATUS_APPROVED
 from app.services.remix_knowledge import ordered_knowledge_point_keys
+from app.services.remix_text import extract_approach_text
 
 
 def _dt_iso(t: datetime | None) -> str | None:
@@ -285,6 +286,7 @@ def _bank_item_dto(
                 q_name = (kpc.name or "").strip() or (kpc.standard_key or "").strip() or None
         if not q_name and q_keys:
             q_name = q_keys[0]
+    has_approach = bool(qa is not None and extract_approach_text(qa.explanation))
     return BankItemDTO(
         id=item.id,
         kind=item.kind,
@@ -305,6 +307,7 @@ def _bank_item_dto(
         paper_knowledge_point_keys=ordered_knowledge_point_keys(paper) if paper else [],
         question_knowledge_point_keys=q_keys,
         question_knowledge_point_name=q_name,
+        has_similar_approach=has_approach,
     )
 
 
