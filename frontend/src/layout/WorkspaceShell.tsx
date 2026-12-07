@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { Chat, type ChatBootAction } from "../components/Chat";
 import { ConversationSidebar } from "../components/ConversationSidebar";
-import { MultiPaperAnalysisPrototype } from "../components/MultiPaperAnalysisPrototype";
 import { GovernancePage } from "../pages/GovernancePage";
 import { QuestionBankPage } from "../pages/QuestionBankPage";
 import { ResourceDirectoryPage } from "../pages/ResourceDirectoryPage";
@@ -36,16 +35,6 @@ function NavBar() {
       <NavLink className={({ isActive }) => navItem(isActive)} to="/workbench" end>
         工作台
       </NavLink>
-      <NavLink
-        className={({ isActive }) =>
-          isActive
-            ? "rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white"
-            : "rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
-        }
-        to="/multi"
-      >
-        多卷分析
-      </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/question-bank">
         题库
       </NavLink>
@@ -68,7 +57,6 @@ export function WorkspaceShell() {
   const [bootAction, setBootAction] = useState<ChatBootAction | null>(null);
   const { abortJob, generatingIds } = useStreamJobs();
   const loc = useLocation();
-  const navigate = useNavigate();
 
   const bumpSidebar = useCallback(() => {
     setListRefreshKey((k) => k + 1);
@@ -152,7 +140,7 @@ export function WorkspaceShell() {
     );
   }
 
-  const showSidebar = loc.pathname === "/workbench" || loc.pathname === "/multi";
+  const showSidebar = loc.pathname === "/workbench";
 
   return (
     <div className="flex min-h-screen">
@@ -166,7 +154,6 @@ export function WorkspaceShell() {
           onDeleted={(id) => void handleDeleted(id)}
           onContinueWorkflow={(id) => triggerWorkflowBoot(id, "continue")}
           onRegenerateLast={(id) => triggerWorkflowBoot(id, "regenerate")}
-          onOpenMultiPaper={() => void navigate("/multi")}
         />
       )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -190,7 +177,6 @@ export function WorkspaceShell() {
                 />
               }
             />
-            <Route path="/multi" element={<MultiPaperAnalysisPrototype conversationId={conversationId} />} />
             <Route path="/question-bank" element={<QuestionBankPage />} />
             <Route path="/resources" element={<ResourceDirectoryPage />} />
             <Route path="/governance" element={<GovernancePage />} />
