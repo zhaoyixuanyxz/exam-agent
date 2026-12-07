@@ -17,3 +17,7 @@ export function remixActionForItem(item: {
   }
   return "none";
 }
+
+export function similarApproachHint(hasApproach: boolean): string {
+  return hasApproach ? "将按解析里的思路复刻" : "本题没有解析，将按考点出相似题";
+}

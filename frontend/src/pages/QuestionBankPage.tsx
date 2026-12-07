@@ -11,7 +11,7 @@ import {
   noMatchMessage,
   type CanonicalOpt,
 } from "../utils/bankAssignKp";
-import { remixActionForItem } from "../utils/remixUi";
+import { remixActionForItem, similarApproachHint } from "../utils/remixUi";
 
 type BankItemDTO = {
   id: string;
@@ -33,6 +33,7 @@ type BankItemDTO = {
   paper_knowledge_point_keys?: string[];
   question_knowledge_point_keys?: string[];
   question_knowledge_point_name?: string | null;
+  has_similar_approach?: boolean;
 };
 
 type RemixJobDTO = {
@@ -569,35 +570,40 @@ export function QuestionBankPage() {
               {remixAction !== "none" && (
                 <div className="space-y-2 rounded-xl border border-violet-200/80 bg-violet-50/40 p-3">
                   {remixAction === "similar" && (
-                    <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                      数量（1–10）
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
-                        value={similarCount}
-                        disabled={remixBusy}
-                        onChange={(e) => {
-                          const n = Number.parseInt(e.target.value, 10);
-                          if (!Number.isNaN(n)) setSimilarCount(Math.min(10, Math.max(1, n)));
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={remixBusy}
-                        className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
-                        onClick={() =>
-                          void startRemix(() =>
-                            apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-similar`, {
-                              count: similarCount,
-                            }),
-                          )
-                        }
-                      >
-                        复刻相似题
-                      </button>
-                    </label>
+                    <div className="space-y-1">
+                      <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        数量（1–10）
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800"
+                          value={similarCount}
+                          disabled={remixBusy}
+                          onChange={(e) => {
+                            const n = Number.parseInt(e.target.value, 10);
+                            if (!Number.isNaN(n)) setSimilarCount(Math.min(10, Math.max(1, n)));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={remixBusy}
+                          className="rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                          onClick={() =>
+                            void startRemix(() =>
+                              apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-similar`, {
+                                count: similarCount,
+                              }),
+                            )
+                          }
+                        >
+                          复刻相似题
+                        </button>
+                      </label>
+                      <p className="text-xs text-slate-500">
+                        {similarApproachHint(Boolean(sel.has_similar_approach))}
+                      </p>
+                    </div>
                   )}
                   {remixAction === "explainer" && (
                     <div className="space-y-2">
