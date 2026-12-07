@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { apiGet, apiPatch, apiPost } from "../api/client";
 import { MathText } from "../components/MathText";
 import { BANK_KIND_OPTIONS, defaultBankKind, type BankKind } from "../constants/bankKinds";
@@ -11,6 +11,7 @@ import {
   noMatchMessage,
   type CanonicalOpt,
 } from "../utils/bankAssignKp";
+import { REMIX_TIMEOUT_MSG } from "../utils/remixResultCopy";
 import { remixActionForItem, similarApproachHint } from "../utils/remixUi";
 
 type BankItemDTO = {
@@ -34,6 +35,18 @@ type BankItemDTO = {
   question_knowledge_point_keys?: string[];
   question_knowledge_point_name?: string | null;
   has_similar_approach?: boolean;
+  latest_remix?: {
+    job_id: string;
+    remix_kind: string;
+    questions: {
+      qtype: string;
+      stem: string;
+      options?: string[];
+      answer_outline?: string;
+    }[];
+    practice_download_url: string;
+    answer_download_url: string;
+  } | null;
 };
 
 type RemixJobDTO = {
@@ -57,7 +70,7 @@ async function pollRemixJob(jobId: string): Promise<RemixJobDTO> {
     }
     await new Promise((resolve) => setTimeout(resolve, REMIX_POLL_MS));
   }
-  throw new Error("复刻超时，请稍后在治理页查看");
+  throw new Error(REMIX_TIMEOUT_MSG);
 }
 
 type ListResp = { items: BankItemDTO[]; total: number; page: number; page_size: number };
@@ -82,7 +95,6 @@ function formatCreatedAt(raw: string | null | undefined): string {
 }
 
 export function QuestionBankPage() {
-  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [subject, setSubject] = useState<TeacherSubject | "">("");
   const [kind, setKind] = useState<BankKind>(defaultBankKind);
@@ -250,19 +262,15 @@ export function QuestionBankPage() {
           setRemixMsg(done.message?.trim() || "复刻失败");
           return;
         }
-        const gid = done.governance_group_id?.trim();
-        if (gid) {
-          navigate(`/governance?group=${encodeURIComponent(gid)}`);
-        } else {
-          navigate("/governance");
-        }
+        const d = await apiGet<BankItemDTO>(`/api/question-bank/${sel.id}`);
+        applyBankItem(d);
       } catch (e) {
         setRemixMsg(e instanceof Error ? e.message : "复刻失败");
       } finally {
         setRemixBusy(false);
       }
     },
-    [navigate, remixBusy, sel],
+    [applyBankItem, remixBusy, sel],
   );
 
   const kindLabel = BANK_KIND_OPTIONS.find((o) => o.value === kind)?.label ?? kind;
@@ -717,6 +725,70 @@ export function QuestionBankPage() {
                   去治理
                 </Link>
               </p>
+              {sel.latest_remix && (
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                  <p className="text-sm font-medium text-slate-800">本次复刻</p>
+                  <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-800">
+                    {sel.latest_remix.questions.map((q, i) => (
+                      <li key={`${sel.latest_remix!.job_id}-${i}`}>
+                        <MathText text={q.stem} />
+                        {q.options?.length ? (
+                          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-slate-700">
+                            {q.options.map((opt, j) => (
+                              <li key={j}>
+                                <MathText text={opt} />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        <details className="mt-1 text-xs text-slate-600">
+                          <summary>答案</summary>
+                          <MathText text={q.answer_outline || ""} />
+                        </details>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="flex flex-wrap gap-3 text-sm">
+                    <a className="text-violet-600 underline" href={sel.latest_remix.practice_download_url}>
+                      下载练习
+                    </a>
+                    <a className="text-violet-600 underline" href={sel.latest_remix.answer_download_url}>
+                      下载答案
+                    </a>
+                  </p>
+                  <button
+                    type="button"
+                    disabled={remixBusy}
+                    className="rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-sm text-violet-800"
+                    onClick={() => {
+                      if (remixAction === "similar") {
+                        void startRemix(() =>
+                          apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-similar`, {
+                            count: similarCount,
+                          }),
+                        );
+                      } else if (remixAction === "explainer") {
+                        void startRemix(() =>
+                          apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-explainer-paper`, {
+                            difficulty: remixDifficulty,
+                            include_figures: includeFigures,
+                          }),
+                        );
+                      } else if (remixAction === "practice") {
+                        void startRemix(() =>
+                          apiPost<RemixJobDTO>(`/api/question-bank/${sel.id}/remix-practice`, {
+                            count: practiceCount,
+                            difficulty: remixDifficulty,
+                            include_figures: includeFigures,
+                          }),
+                        );
+                      }
+                    }}
+                  >
+                    重新生成
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-slate-500">请从左侧选择一条「{kindLabel}」</p>

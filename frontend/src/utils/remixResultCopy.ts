@@ -1,0 +1,1 @@
+export const REMIX_TIMEOUT_MSG = "复刻超时，请稍后重试";
