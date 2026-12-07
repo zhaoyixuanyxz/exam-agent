@@ -81,7 +81,7 @@ export function UserGuidePage() {
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-600">
-                    <Em>外链目录</Em>：组卷站与官方真题栏目入口，点开跳转对方网站，不在此镜像试题。
+                    <Em>外链目录</Em>：组卷站与真题栏目入口，点开跳转对方网站，不在此镜像试题。
                   </td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-white">

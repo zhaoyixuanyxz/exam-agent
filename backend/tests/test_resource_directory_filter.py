@@ -5,16 +5,27 @@ def _ids(**kwargs):
     return [row["id"] for row in filter_items(load_catalog(), **kwargs)]
 
 
-def test_kind_zhenti_four_rows():
+def test_kind_zhenti_seven_rows():
     ids = _ids(kind="zhenti")
-    assert ids == ["neea-gaokao", "bjeea-zkzz", "bjeea-gkgz", "bjeea-hk"]
+    assert ids == [
+        "neea-gaokao",
+        "bjeea-zkzz",
+        "bjeea-gkgz",
+        "bjeea-hk",
+        "eol-gaokao-shiti",
+        "wanfang-gaokao-zhenti",
+        "kaosj-papers",
+    ]
 
 
-def test_junior_math_includes_jyeoo_and_zxxk_excludes_senior():
+def test_junior_math_includes_shijuan_excludes_senior():
     ids = set(_ids(stage="junior", subject="math"))
-    assert "jyeoo-junior-math" in ids
-    assert "zxxk-junior-math" in ids
-    assert "jyeoo-senior-math" not in ids
+    assert "shijuan-junior-math" in ids
+    assert "wanfang-exam-2025" in ids
+    assert "kaosj-papers" in ids
+    assert "shijuan-senior-math" not in ids
+    assert "eol-gaokao-shiti" not in ids
+    assert "wanfang-gaokao-zhenti" not in ids
 
 
 def test_unknown_kind_empty():
@@ -27,4 +38,4 @@ def test_filters_case_insensitive():
 
 
 def test_blank_filters_return_all():
-    assert len(_ids(kind="", stage=None, subject="  ")) == 18
+    assert len(_ids(kind="", stage=None, subject="  ")) == 17

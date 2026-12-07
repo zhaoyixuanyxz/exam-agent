@@ -27,7 +27,15 @@ def test_get_resource_directory_zhenti():
         payload = r.json()
         assert set(payload.keys()) == {"items"}
         ids = [row["id"] for row in payload["items"]]
-        assert ids == ["neea-gaokao", "bjeea-zkzz", "bjeea-gkgz", "bjeea-hk"]
+        assert ids == [
+            "neea-gaokao",
+            "bjeea-zkzz",
+            "bjeea-gkgz",
+            "bjeea-hk",
+            "eol-gaokao-shiti",
+            "wanfang-gaokao-zhenti",
+            "kaosj-papers",
+        ]
         blob = r.text
         for key in FORBIDDEN_KEYS:
             assert f'"{key}"' not in blob
@@ -53,9 +61,12 @@ def test_get_resource_directory_junior_math_filter():
         )
         assert r.status_code == 200
         ids = [row["id"] for row in r.json()["items"]]
-        assert "jyeoo-junior-math" in ids
-        assert "zxxk-junior-math" in ids
-        assert "jyeoo-senior-math" not in ids
+        assert "shijuan-junior-math" in ids
+        assert "wanfang-exam-2025" in ids
+        assert "kaosj-papers" in ids
+        assert "shijuan-senior-math" not in ids
+        assert "eol-gaokao-shiti" not in ids
+        assert "wanfang-gaokao-zhenti" not in ids
         blob = r.text
         for key in FORBIDDEN_KEYS:
             assert f'"{key}"' not in blob

@@ -15,6 +15,7 @@ describe("resourceDirectoryCopy", () => {
     assert.match(PAGE_INTRO, /数理化生/);
     assert.match(PAGE_INTRO, /登录或付费/);
     assert.match(PAGE_INTRO, /版权/);
+    assert.match(PAGE_INTRO, /每年核对/);
     assert.equal(LOGIN_HINT, "打开后可能需要登录或注册");
   });
 });
