@@ -379,11 +379,11 @@ export function Chat({
     if (streaming) {
       if (!shouldScrollOnStreamTick(now, lastAutoScrollMsRef.current, 400)) return;
       lastAutoScrollMsRef.current = now;
-      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
       return;
     }
     lastAutoScrollMsRef.current = now;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [bubbles, streaming, statusHint]);
 
   useEffect(() => {

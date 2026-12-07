@@ -28,6 +28,11 @@ describe("Chat workbench split layout", () => {
     assert.ok(bottomRefIdx >= 0 && artifactIdx > bottomRefIdx);
   });
 
+  it("scrolls the bottom sentinel with block end (not default start)", () => {
+    const matches = src.match(/scrollIntoView\(\{[^}]*block:\s*["']end["']/g);
+    assert.equal(matches?.length, 2, "both auto and smooth autoscroll must use block: end");
+  });
+
   it("gives the structured preview column a definite height on narrow viewports", () => {
     assert.match(src, /max-md:h-\[min\(70vh,32rem\)\]/);
     assert.match(src, /md:h-full/);
