@@ -652,3 +652,30 @@ def test_bank_detail_latest_remix_is_newest_success():
         assert all("第一" not in s for s in stems)
         assert det2["latest_remix"]["practice_download_url"]
         assert det2["latest_remix"]["answer_download_url"]
+
+
+def test_failed_remix_keeps_previous_latest():
+    with TestClient(app) as client:
+        _, _, item_id, _ = _approved_structured(client)
+
+        def ok(*args, **kwargs):
+            return _questions(kwargs.get("n", 1), "成功稿")
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=ok), patch(
+            "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+        ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+            j1 = client.post(f"/api/question-bank/{item_id}/remix-similar", json={"count": 1})
+            assert j1.status_code == 200
+            polled1 = client.get(f"/api/question-bank/remix-jobs/{j1.json()['job_id']}")
+            assert polled1.json()["status"] == "succeeded"
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("nope")
+
+        with patch("app.services.remix_run.generate_practice_set", side_effect=boom):
+            j2 = client.post(f"/api/question-bank/{item_id}/remix-similar", json={"count": 1})
+            assert j2.status_code == 200
+            polled = client.get(f"/api/question-bank/remix-jobs/{j2.json()['job_id']}")
+            assert polled.json()["status"] == "failed"
+        body = client.get(f"/api/question-bank/{item_id}").json()
+        assert "成功稿" in body["latest_remix"]["questions"][0]["stem"]
