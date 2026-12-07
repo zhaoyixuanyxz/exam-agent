@@ -15,4 +15,9 @@ describe("StructuredResultPanel form editor", () => {
     assert.match(src, /paperToParsed/);
     assert.match(src, /加一题/);
   });
+
+  it("save errors use messageFromHttpBody not raw JSON", () => {
+    assert.match(src, /messageFromHttpBody/);
+    assert.doesNotMatch(src, /setSaveErr\(t \|\|/);
+  });
 });

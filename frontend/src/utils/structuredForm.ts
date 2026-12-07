@@ -28,7 +28,8 @@ function nid(prefix: string): string {
 
 export function qtypeHasOptions(qtype: string): boolean {
   const t = (qtype || "").trim();
-  return t === "单选" || t === "多选" || t === "选择题";
+  if (t.startsWith("单选") || t.startsWith("多选")) return true;
+  return t.includes("选择");
 }
 
 export function qtypeSelectValues(current: string): string[] {

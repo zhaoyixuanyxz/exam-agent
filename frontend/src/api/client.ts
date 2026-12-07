@@ -9,7 +9,7 @@ function headers(extra?: Record<string, string>) {
   };
 }
 
-function messageFromHttpBody(text: string, fallback: string): string {
+export function messageFromHttpBody(text: string, fallback: string): string {
   const raw = (text || "").trim();
   if (!raw) return fallback;
   try {

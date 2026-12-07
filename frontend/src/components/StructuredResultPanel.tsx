@@ -9,6 +9,7 @@ import {
   qtypeSelectValues,
   type FormPaper,
 } from "../utils/structuredForm";
+import { messageFromHttpBody } from "../api/client";
 
 const API = "";
 
@@ -105,7 +106,7 @@ export function StructuredResultPanel({
       );
       if (!r.ok) {
         const t = await r.text();
-        setSaveErr(t || "保存失败");
+        setSaveErr(messageFromHttpBody(t, "保存失败"));
         return;
       }
       await load();
@@ -128,7 +129,7 @@ export function StructuredResultPanel({
       );
       if (!r.ok) {
         const t = await r.text();
-        setSaveErr(t || "确认失败");
+        setSaveErr(messageFromHttpBody(t, "确认失败"));
         return;
       }
       await load();
@@ -152,7 +153,7 @@ export function StructuredResultPanel({
       );
       if (!r.ok) {
         const t = await r.text();
-        setSingleOkNote(t || "无法切换为单套模式");
+        setSingleOkNote(messageFromHttpBody(t, "无法切换为单套模式"));
         return;
       }
       setSingleOkNote("已按单套继续，可直接确认结构化。");
