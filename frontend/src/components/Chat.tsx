@@ -675,8 +675,8 @@ export function Chat({
   ]);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-6 md:pl-2">
-      <header className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/60 bg-white/70 p-4 shadow-sm backdrop-blur">
+    <div className="flex h-full min-h-0 flex-col px-4 py-4 md:pl-2">
+      <header className="mb-3 shrink-0 flex flex-col gap-2 rounded-2xl border border-white/60 bg-white/70 p-4 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 text-slate-700">
           <span className="text-2xl" aria-hidden>
             📚
@@ -691,7 +691,7 @@ export function Chat({
         </p>
       </header>
 
-      <div className="mb-3 flex flex-col gap-3">
+      <div className="mb-3 shrink-0 flex flex-col gap-3">
         <WorkflowStepper
           conversationId={conversationId}
           paperId={targetPaperId}
@@ -715,37 +715,34 @@ export function Chat({
             setV2Tick((t) => t + 1);
           }}
         />
-        <StructuredResultPanel
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          onAfterSave={() => setV2Tick((t) => t + 1)}
-          onRestructure={handleRestructure}
-          busy={busy}
-        />
-        <AlignmentChoicePanel
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          busy={busy}
-          onSaved={() => setV2Tick((t) => t + 1)}
-        />
-        <PracticeGenerateConfigPanel
-          value={practiceConfig}
-          onChange={setPracticeConfig}
-          disabled={busy}
-        />
       </div>
 
-      <div
-        ref={chatScrollRef}
-        className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
-        onScroll={() => {
-          const el = chatScrollRef.current;
-          if (!el) return;
-          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-      >
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+          <div className="shrink-0 space-y-3">
+            <AlignmentChoicePanel
+              conversationId={conversationId}
+              paperId={targetPaperId}
+              refreshKey={v2Tick}
+              busy={busy}
+              onSaved={() => setV2Tick((t) => t + 1)}
+            />
+            <PracticeGenerateConfigPanel
+              value={practiceConfig}
+              onChange={setPracticeConfig}
+              disabled={busy}
+            />
+          </div>
+
+          <div
+            ref={chatScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+            onScroll={() => {
+              const el = chatScrollRef.current;
+              if (!el) return;
+              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+          >
         {bubbles.length === 0 && !streaming && !statusHint && (
           <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
             <p className="mb-2 text-3xl">🎯</p>
@@ -786,18 +783,18 @@ export function Chat({
             )}
           </div>
         )}
-        <div ref={bottomRef} />
-      </div>
+            <div ref={bottomRef} />
+          </div>
 
-      <ArtifactCenter
-        items={displayArtifacts}
-        busy={busy}
-        onRegenerateFromArtifact={handleRegenerateFromArtifact}
-        onDeleteArtifact={handleDeleteArtifact}
-      />
+          <ArtifactCenter
+            items={displayArtifacts}
+            busy={busy}
+            onRegenerateFromArtifact={handleRegenerateFromArtifact}
+            onDeleteArtifact={handleDeleteArtifact}
+          />
 
-      {splitTarget && (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
+          {splitTarget && (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
           <div className="font-medium text-slate-800">
             按页拆分 PDF（目标材料 id：{splitTarget.id.slice(0, 8)}…）
             {(splitTarget.anthology_split_status || "none") !== "none" ? (
@@ -1022,10 +1019,10 @@ export function Chat({
           {uncoveredHint && (
             <p className="mt-1 whitespace-pre-wrap text-amber-900">{uncoveredHint}</p>
           )}
-        </div>
-      )}
+            </div>
+          )}
 
-      <div className="mt-4 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
+          <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
         <div className="flex flex-wrap gap-2 text-xs text-slate-600">
           <label className="flex items-center gap-1">
             <span>🗂️</span>
@@ -1112,6 +1109,19 @@ export function Chat({
           >
             {busy ? "⏳" : "发送 🚀"}
           </button>
+        </div>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-col md:h-auto max-md:max-h-[min(70vh,32rem)]">
+          <StructuredResultPanel
+            conversationId={conversationId}
+            paperId={targetPaperId}
+            refreshKey={v2Tick}
+            onAfterSave={() => setV2Tick((t) => t + 1)}
+            onRestructure={handleRestructure}
+            busy={busy}
+          />
         </div>
       </div>
     </div>
