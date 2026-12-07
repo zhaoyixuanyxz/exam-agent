@@ -274,16 +274,16 @@ export function StructuredResultPanel({
       </p>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-        {paper?.sections.map((section) => {
-          return (
-            <div
-              key={section.key}
-              className="space-y-2 rounded-xl border border-slate-200 p-2"
-            >
-              <div className="text-sm font-medium text-slate-800">{section.title}</div>
-              {(() => {
-                let runningIndex = 0;
-                return section.questions.map((q) => {
+        {(() => {
+          let runningIndex = 0;
+          return paper?.sections.map((section) => {
+            return (
+              <div
+                key={section.key}
+                className="space-y-2 rounded-xl border border-slate-200 p-2"
+              >
+                <div className="text-sm font-medium text-slate-800">{section.title}</div>
+                {section.questions.map((q) => {
                   runningIndex += 1;
                   const orderLabel = runningIndex;
                   return (
@@ -295,7 +295,7 @@ export function StructuredResultPanel({
                         第 {orderLabel} 题 · {q.qtype}
                       </div>
                       <MathText text={q.stem} className="text-sm text-slate-900" />
-                      {qtypeHasOptions(q.qtype) && q.options.length > 0 ? (
+                      {qtypeHasOptions(q.qtype) ? (
                         <ul className="list-inside list-disc space-y-1 text-sm text-slate-800">
                           {q.options.map((opt, oi) => (
                             <li key={oi}>
@@ -306,11 +306,11 @@ export function StructuredResultPanel({
                       ) : null}
                     </div>
                   );
-                });
-              })()}
-            </div>
-          );
-        })}
+                })}
+              </div>
+            );
+          });
+        })()}
       </div>
 
       {saveErr && <p className="mt-2 shrink-0 text-sm text-rose-700">{saveErr}</p>}

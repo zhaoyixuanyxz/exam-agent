@@ -20,4 +20,16 @@ describe("StructuredResultPanel preview only", () => {
     assert.match(src, /重新结构化/);
     assert.match(src, /公式显示不对时/);
   });
+
+  it("numbers questions continuously across sections", () => {
+    assert.equal([...src.matchAll(/let runningIndex/g)].length, 1);
+    const idx = src.indexOf("let runningIndex");
+    const perSection = src.indexOf("section.questions.map");
+    assert.ok(idx < perSection, "runningIndex declared before section.questions.map");
+    assert.doesNotMatch(
+      src,
+      /sections\.map\([\s\S]*?let runningIndex/,
+      "runningIndex must not be declared inside sections.map",
+    );
+  });
 });
