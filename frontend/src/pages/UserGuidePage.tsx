@@ -201,29 +201,6 @@ export function UserGuidePage() {
           </div>
         </section>
 
-        <section className={card} aria-labelledby="ug-section-5">
-          <h3 id="ug-section-5" className={h3}>
-            5. 和文档、验收的关系
-          </h3>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5 marker:text-slate-400">
-            <li>
-              技术说明与 API 见：仓库{" "}
-              <code className="rounded-lg border border-slate-200 bg-mist px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                docs/V2_3_audit_and_acceptance.md
-              </code>
-            </li>
-            <li>
-              任务与进度见：仓库{" "}
-              <code className="rounded-lg border border-slate-200 bg-mist px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                new/V2.3任务表.md
-              </code>
-            </li>
-          </ul>
-          <p className="mt-2 text-slate-600">
-            有产品或培训需要时，可在此文档基础上加<Em>截图位</Em>、<Em>本校本学科示例</Em>，不影响开发阅读。
-          </p>
-        </section>
-
         <p className="px-1 text-center text-xs text-slate-500">
           文档版本：与 V2.3 产品化（工作台 / 题库 / 治理 / 资料源外链目录）配套；面向老师备课，以实际界面为准。
         </p>
