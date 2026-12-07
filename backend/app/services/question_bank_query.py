@@ -17,9 +17,10 @@ from app.db.models import (
     KnowledgePointCanonical,
     QuestionAsset,
     QuestionKnowledgeLink,
+    RemixJob,
 )
 from app.db.v23_ids import DEFAULT_USER_ID
-from app.models.schemas import BankItemDTO, QuestionAssetDTO
+from app.models.schemas import BankItemDTO, BankLatestRemixDTO, QuestionAssetDTO
 from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.artifact_url import artifact_download_url
 from app.services.governance_kinds import KIND_STRUCTURED, SOURCE_CHAT, STATUS_APPROVED
@@ -231,6 +232,20 @@ def _siblings_by_group(session: Session, group_ids: list[str]) -> dict[str, list
     return out
 
 
+def _latest_remix_for_item(session: Session, item_id: str) -> BankLatestRemixDTO | None:
+    row = session.scalar(
+        select(RemixJob)
+        .where(RemixJob.source_item_id == item_id, RemixJob.status == "succeeded")
+        .order_by(RemixJob.updated_at.desc())
+    )
+    if row is None or not isinstance(row.result_json, dict):
+        return None
+    data = dict(row.result_json)
+    data["job_id"] = row.id
+    data["remix_kind"] = data.get("remix_kind") or row.remix_kind
+    return BankLatestRemixDTO.model_validate(data)
+
+
 def _artifact_download(session: Session, artifact_id: str | None) -> str:
     if not artifact_id:
         return ""
@@ -308,6 +323,7 @@ def _bank_item_dto(
         question_knowledge_point_keys=q_keys,
         question_knowledge_point_name=q_name,
         has_similar_approach=has_approach,
+        latest_remix=_latest_remix_for_item(session, item.id),
     )
 
 

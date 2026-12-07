@@ -613,3 +613,42 @@ def test_bank_item_has_similar_approach_flag():
         assert got.json().get("has_similar_approach") is True
         assert empty.status_code == 200
         assert empty.json().get("has_similar_approach") is False
+
+
+def test_bank_detail_latest_remix_is_newest_success():
+    with TestClient(app) as client:
+        _, _, item_id, _ = _approved_structured(client)
+
+        def fake_gen(n=1, stem="A", **kwargs):
+            return _questions(kwargs.get("n", n), stem)
+
+        def run_once(prefix: str, n: int):
+            def fg(*args, **kwargs):
+                return fake_gen(n=kwargs.get("n", n), stem=prefix)
+
+            with patch("app.services.remix_run.generate_practice_set", side_effect=fg), patch(
+                "app.services.remix_persist.render_practice_pdf", side_effect=_fake_render
+            ), patch("app.services.remix_persist.render_answer_pdf", side_effect=_fake_render):
+                posted = client.post(
+                    f"/api/question-bank/{item_id}/remix-similar",
+                    json={"count": n},
+                )
+                assert posted.status_code == 200
+                jid = posted.json()["job_id"]
+                polled = client.get(f"/api/question-bank/remix-jobs/{jid}")
+                assert polled.json()["status"] == "succeeded"
+
+        run_once("第一", 1)
+        det1 = client.get(f"/api/question-bank/{item_id}").json()
+        assert det1.get("latest_remix")
+        assert len(det1["latest_remix"]["questions"]) == 1
+        assert "第一" in det1["latest_remix"]["questions"][0]["stem"]
+
+        run_once("第二", 2)
+        det2 = client.get(f"/api/question-bank/{item_id}").json()
+        stems = [q["stem"] for q in det2["latest_remix"]["questions"]]
+        assert len(stems) == 2
+        assert all("第二" in s for s in stems)
+        assert all("第一" not in s for s in stems)
+        assert det2["latest_remix"]["practice_download_url"]
+        assert det2["latest_remix"]["answer_download_url"]

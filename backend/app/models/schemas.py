@@ -1158,6 +1158,21 @@ class QuestionAssetDTO(BaseModel):
 # --- V2.3 题库 / 题单 / 治理 / 组织 ---
 
 
+class BankRemixQuestionDTO(BaseModel):
+    qtype: str = ""
+    stem: str = ""
+    options: list = Field(default_factory=list)
+    answer_outline: str = ""
+
+
+class BankLatestRemixDTO(BaseModel):
+    job_id: str
+    remix_kind: str = ""
+    questions: list[BankRemixQuestionDTO] = Field(default_factory=list)
+    practice_download_url: str = ""
+    answer_download_url: str = ""
+
+
 class BankItemDTO(BaseModel):
     """题库可用区：仅已通过 governance_item 的列表投影。"""
 
@@ -1181,6 +1196,7 @@ class BankItemDTO(BaseModel):
     question_knowledge_point_keys: list[str] = Field(default_factory=list)
     question_knowledge_point_name: str | None = None
     has_similar_approach: bool = False
+    latest_remix: BankLatestRemixDTO | None = None
 
 
 class QuestionBankListResponse(BaseModel):
