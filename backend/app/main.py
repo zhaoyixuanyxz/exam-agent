@@ -12,7 +12,6 @@ from app.api.chat import router as chat_router
 from app.api.governance import router as governance_router
 from app.api.exam_papers import router as exam_papers_router
 from app.api.knowledge_v23 import router as knowledge_v23_router
-from app.api.multi_paper import router as multi_paper_router
 from app.api.paper_sets_v23 import router as paper_sets_v23_router
 from app.api.question_bank_v23 import router as question_bank_v23_router
 from app.api.resource_directory import router as resource_directory_router
@@ -48,7 +47,6 @@ app.add_middleware(
 
 app.include_router(chat_router)
 app.include_router(exam_papers_router)
-app.include_router(multi_paper_router)
 app.include_router(question_bank_v23_router)
 app.include_router(knowledge_v23_router)
 app.include_router(paper_sets_v23_router)
