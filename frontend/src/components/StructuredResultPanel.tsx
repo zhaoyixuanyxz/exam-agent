@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  canDeleteQuestion,
+  newBlankQuestion,
+  optionsAfterQtypeChange,
+  paperFromParsed,
+  paperToParsed,
+  qtypeHasOptions,
+  qtypeSelectValues,
+  type FormPaper,
+} from "../utils/structuredForm";
 
 const API = "";
+
+const fieldClass =
+  "rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-sm";
 
 type Summary = {
   title: string;
@@ -40,7 +53,7 @@ export function StructuredResultPanel({
   busy,
 }: Props) {
   const [data, setData] = useState<StructuredPayload | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<FormPaper | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -51,7 +64,7 @@ export function StructuredResultPanel({
   const load = useCallback(async () => {
     if (!paperId) {
       setData(null);
-      setDraft("");
+      setDraft(null);
       return;
     }
     setLoadErr(null);
@@ -66,7 +79,7 @@ export function StructuredResultPanel({
       }
       const j = (await r.json()) as StructuredPayload;
       setData(j);
-      setDraft(JSON.stringify(j.parsed_json ?? {}, null, 2));
+      setDraft(paperFromParsed(j.parsed_json ?? {}));
     } catch {
       setLoadErr("网络错误");
     }
@@ -77,18 +90,11 @@ export function StructuredResultPanel({
   }, [load, refreshKey]);
 
   const save = useCallback(async () => {
-    if (!paperId) return;
+    if (!paperId || !draft) return;
     setSaving(true);
     setSaveErr(null);
     try {
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = JSON.parse(draft) as Record<string, unknown>;
-      } catch (e) {
-        setSaveErr("JSON 格式不正确");
-        setSaving(false);
-        return;
-      }
+      const parsed = paperToParsed(draft);
       const r = await fetch(
         `${API}/api/conversations/${conversationId}/papers/${paperId}/structured`,
         {
@@ -297,13 +303,258 @@ export function StructuredResultPanel({
         return null;
       })()}
 
-      <label className="mb-1 block text-xs text-slate-500">structured JSON（高级编辑）</label>
-      <textarea
-        className="mb-2 min-h-[180px] w-full rounded-xl border border-slate-200 bg-white px-2 py-2 font-mono text-xs text-slate-900"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        spellCheck={false}
-      />
+      {draft ? (
+        <div className="mb-2 space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">试卷标题</label>
+            <input
+              type="text"
+              className={`${fieldClass} w-full`}
+              value={draft.title}
+              onChange={(e) =>
+                setDraft((d) => (d ? { ...d, title: e.target.value } : d))
+              }
+            />
+          </div>
+          {(() => {
+            let runningIndex = 0;
+            return draft.sections.map((section, si) => (
+              <div
+                key={section.key}
+                className="space-y-2 rounded-xl border border-slate-200 p-2"
+              >
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">大题名称</label>
+                  <input
+                    type="text"
+                    className={`${fieldClass} w-full`}
+                    value={section.title}
+                    onChange={(e) =>
+                      setDraft((d) => {
+                        if (!d) return d;
+                        const sections = d.sections.map((s, i) =>
+                          i === si ? { ...s, title: e.target.value } : s,
+                        );
+                        return { ...d, sections };
+                      })
+                    }
+                  />
+                </div>
+                {section.questions.map((q, qi) => {
+                  runningIndex += 1;
+                  const orderLabel = runningIndex;
+                  return (
+                    <div
+                      key={q.key}
+                      className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/50 p-2"
+                    >
+                      <div className="text-xs font-medium text-slate-700">
+                        第 {orderLabel} 题
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-500">题型</label>
+                        <select
+                          className={`${fieldClass} w-full`}
+                          value={q.qtype}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setDraft((d) => {
+                              if (!d) return d;
+                              const sections = d.sections.map((s, i) =>
+                                i === si
+                                  ? {
+                                      ...s,
+                                      questions: s.questions.map((qq, j) =>
+                                        j === qi
+                                          ? {
+                                              ...qq,
+                                              qtype: next,
+                                              options: optionsAfterQtypeChange(
+                                                qq.qtype,
+                                                next,
+                                                qq.options,
+                                              ),
+                                            }
+                                          : qq,
+                                      ),
+                                    }
+                                  : s,
+                              );
+                              return { ...d, sections };
+                            });
+                          }}
+                        >
+                          {qtypeSelectValues(q.qtype).map((v) => (
+                            <option key={v} value={v}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-500">题干</label>
+                        <textarea
+                          className={`${fieldClass} min-h-[72px] w-full`}
+                          value={q.stem}
+                          onChange={(e) =>
+                            setDraft((d) => {
+                              if (!d) return d;
+                              const sections = d.sections.map((s, i) =>
+                                i === si
+                                  ? {
+                                      ...s,
+                                      questions: s.questions.map((qq, j) =>
+                                        j === qi ? { ...qq, stem: e.target.value } : qq,
+                                      ),
+                                    }
+                                  : s,
+                              );
+                              return { ...d, sections };
+                            })
+                          }
+                        />
+                      </div>
+                      {qtypeHasOptions(q.qtype) ? (
+                        <div className="space-y-1">
+                          <span className="text-xs text-slate-500">选项</span>
+                          {q.options.map((opt, oi) => (
+                            <div key={oi} className="flex gap-2">
+                              <input
+                                type="text"
+                                className={`${fieldClass} min-w-0 flex-1`}
+                                value={opt}
+                                onChange={(e) =>
+                                  setDraft((d) => {
+                                    if (!d) return d;
+                                    const sections = d.sections.map((s, i) =>
+                                      i === si
+                                        ? {
+                                            ...s,
+                                            questions: s.questions.map((qq, j) =>
+                                              j === qi
+                                                ? {
+                                                    ...qq,
+                                                    options: qq.options.map((o, k) =>
+                                                      k === oi ? e.target.value : o,
+                                                    ),
+                                                  }
+                                                : qq,
+                                            ),
+                                          }
+                                        : s,
+                                    );
+                                    return { ...d, sections };
+                                  })
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="shrink-0 text-xs text-rose-700"
+                                onClick={() =>
+                                  setDraft((d) => {
+                                    if (!d) return d;
+                                    const sections = d.sections.map((s, i) =>
+                                      i === si
+                                        ? {
+                                            ...s,
+                                            questions: s.questions.map((qq, j) =>
+                                              j === qi
+                                                ? {
+                                                    ...qq,
+                                                    options: qq.options.filter(
+                                                      (_, k) => k !== oi,
+                                                    ),
+                                                  }
+                                                : qq,
+                                            ),
+                                          }
+                                        : s,
+                                    );
+                                    return { ...d, sections };
+                                  })
+                                }
+                              >
+                                删这项
+                              </button>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            className="text-xs text-sky-700"
+                            onClick={() =>
+                              setDraft((d) => {
+                                if (!d) return d;
+                                const sections = d.sections.map((s, i) =>
+                                  i === si
+                                    ? {
+                                        ...s,
+                                        questions: s.questions.map((qq, j) =>
+                                          j === qi
+                                            ? { ...qq, options: [...qq.options, ""] }
+                                            : qq,
+                                        ),
+                                      }
+                                    : s,
+                                );
+                                return { ...d, sections };
+                              })
+                            }
+                          >
+                            加选项
+                          </button>
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!canDeleteQuestion(draft)}
+                          className="text-xs text-rose-700 disabled:opacity-40"
+                          onClick={() =>
+                            setDraft((d) => {
+                              if (!d || !canDeleteQuestion(d)) return d;
+                              const sections = d.sections.map((s, i) =>
+                                i === si
+                                  ? {
+                                      ...s,
+                                      questions: s.questions.filter((_, j) => j !== qi),
+                                    }
+                                  : s,
+                              );
+                              return { ...d, sections };
+                            })
+                          }
+                        >
+                          删这题
+                        </button>
+                        {!canDeleteQuestion(draft) ? (
+                          <span className="text-xs text-slate-500">至少保留一题</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="text-sm text-sky-700"
+                  onClick={() =>
+                    setDraft((d) => {
+                      if (!d) return d;
+                      const sections = d.sections.map((s, i) =>
+                        i === si
+                          ? { ...s, questions: [...s.questions, newBlankQuestion()] }
+                          : s,
+                      );
+                      return { ...d, sections };
+                    })
+                  }
+                >
+                  加一题
+                </button>
+              </div>
+            ));
+          })()}
+        </div>
+      ) : null}
 
       {saveErr && <p className="mb-2 text-sm text-rose-700">{saveErr}</p>}
 
