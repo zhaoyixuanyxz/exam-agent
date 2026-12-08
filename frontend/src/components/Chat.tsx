@@ -111,7 +111,6 @@ export function Chat({
   }));
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
   const [structureOpen, setStructureOpen] = useState(false);
-  const [practiceOpen, setPracticeOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [artifactOpen, setArtifactOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -154,7 +153,6 @@ export function Chat({
     setClientStreamErrorHint(null);
     setWorkflowSteps([]);
     setStructureOpen(false);
-    setPracticeOpen(false);
     setArtifactOpen(false);
     setSplitOpen(false);
   }, [conversationId]);
@@ -194,23 +192,13 @@ export function Chat({
 
   const openStructureBoard = useCallback(() => {
     setSetupOpen(false);
-    setPracticeOpen(false);
     setArtifactOpen(false);
     setSplitOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
-  const openPracticeBoard = useCallback(() => {
-    setSetupOpen(false);
-    setStructureOpen(false);
-    setArtifactOpen(false);
-    setSplitOpen(false);
-    setPracticeOpen((v) => !v);
-  }, []);
-
   const openSetupBoard = useCallback(() => {
     setStructureOpen(false);
-    setPracticeOpen(false);
     setArtifactOpen(false);
     setSplitOpen(false);
     setSetupOpen((v) => !v);
@@ -219,7 +207,6 @@ export function Chat({
   const openArtifactBoard = useCallback(() => {
     setSetupOpen(false);
     setStructureOpen(false);
-    setPracticeOpen(false);
     setSplitOpen(false);
     setArtifactOpen((v) => !v);
   }, []);
@@ -227,7 +214,6 @@ export function Chat({
   const openSplitBoard = useCallback(() => {
     setSetupOpen(false);
     setStructureOpen(false);
-    setPracticeOpen(false);
     setArtifactOpen(false);
     setSplitOpen((v) => !v);
   }, []);
@@ -236,7 +222,6 @@ export function Chat({
     structureAutoRef.current = false;
     practiceAutoRef.current = false;
     setStructureOpen(false);
-    setPracticeOpen(false);
     setSetupOpen(false);
     setArtifactOpen(false);
     setSplitOpen(false);
@@ -248,13 +233,11 @@ export function Chat({
       structureAutoRef.current = true;
       if (!practiceReached) {
         setStructureOpen(false);
-        setPracticeOpen(false);
       }
     }
     if (practiceReached && !practiceAutoRef.current) {
       practiceAutoRef.current = true;
       structureAutoRef.current = true;
-      setPracticeOpen(false);
       setStructureOpen(false);
     }
   }, [structureReached, practiceReached, targetPaperId]);
@@ -268,7 +251,7 @@ export function Chat({
     const msg =
       bootAction.kind === "continue"
         ? "请根据当前材料与主流程进度继续：不要重复已成功的步骤；若结构化未确认请先引导确认；然后按需执行对齐保存、考点分析与练习生成。"
-        : "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF（按考点批量、避免遗漏），并遵守界面练习生成配置。";
+        : "请基于当前已完成的考点分析，为主要考点调用 generate_chunk_practice_pdfs_batch 或 generate_chunk_practice_pdf 生成分块练习 PDF（按考点批量、避免遗漏），并遵守界面练习生成偏好。";
     const display =
       bootAction.kind === "continue" ? "（侧栏：继续主流程）" : "（侧栏：重试练习生成）";
     const fd = new FormData();
@@ -315,7 +298,7 @@ export function Chat({
       fd.append("conversation_id", conversationId);
       fd.append(
         "message",
-        `请仅针对考点 knowledge_point_key=${kp} 调用 generate_chunk_practice_pdf（若用户还要求多考点再用批量工具），参数须与界面练习生成配置一致。`,
+        `请仅针对考点 knowledge_point_key=${kp} 调用 generate_chunk_practice_pdf（若用户还要求多考点再用批量工具），参数须与界面练习生成偏好一致。`,
       );
       fd.append("client_display", display);
       fd.append("source_type", "text");
@@ -777,7 +760,7 @@ export function Chat({
                     (workflowSteps.some((s) => s.state === "completed") ? "可查看进度" : "点开查看")
                   }`
                 : workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
-                  "点开同时看进度和材料"
+                  "点开看进度、材料和练习偏好"
             }
             open={setupOpen}
             onToggle={openSetupBoard}
@@ -811,101 +794,15 @@ export function Chat({
                 }}
                 hideTitle
               />
-            </div>
-          </WorkbenchStageDrawer>
-          {(structureReached || practiceReached) && (
-            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm md:min-h-10 md:px-3 md:py-2">
-              <span className="shrink-0 text-xs font-medium text-slate-800 md:text-sm">阶段工作</span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">
-                {practiceReached ? "结构化结果 · 练习生成配置" : "结构化结果"}
-              </span>
-              <div className="ml-auto flex shrink-0 gap-1.5">
-                {structureReached ? (
-                  <button
-                    type="button"
-                    aria-expanded={structureOpen}
-                    aria-label={`${structureOpen ? "收起" : "展开"}结构化结果`}
-                    onClick={openStructureBoard}
-                    className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
-                  >
-                    {structureOpen ? "结构化·查看中" : "展开结构化"}
-                  </button>
-                ) : null}
-                {practiceReached ? (
-                  <button
-                    type="button"
-                    aria-expanded={practiceOpen}
-                    aria-label={`${practiceOpen ? "收起" : "展开"}练习生成配置`}
-                    onClick={openPracticeBoard}
-                    className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
-                  >
-                    {practiceOpen ? "练习配置·查看中" : "展开练习配置"}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          )}
-          {structureReached ? (
-            <WorkbenchStageDrawer
-              title="结构化结果"
-              hint="确认拆题、对齐后再继续"
-              open={structureOpen}
-              onToggle={openStructureBoard}
-              hideBar
-            >
-              <div className="flex flex-col gap-3">
-                <AlignmentChoicePanel
-                  conversationId={conversationId}
-                  paperId={targetPaperId}
-                  refreshKey={v2Tick}
-                  busy={busy}
-                  onSaved={() => setV2Tick((t) => t + 1)}
-                />
-                <StructuredResultPanel
-                  conversationId={conversationId}
-                  paperId={targetPaperId}
-                  refreshKey={v2Tick}
-                  onAfterSave={() => setV2Tick((t) => t + 1)}
-                  onRestructure={handleRestructure}
-                  busy={busy}
-                  layout="board"
-                />
-              </div>
-            </WorkbenchStageDrawer>
-          ) : null}
-          {practiceReached ? (
-            <WorkbenchStageDrawer
-              title="练习生成配置"
-              hint="出练习前可改题量与题型"
-              open={practiceOpen}
-              onToggle={openPracticeBoard}
-              fill
-              hideBar
-            >
+              <p className="text-sm font-semibold text-slate-800">练习生成偏好</p>
               <PracticeGenerateConfigPanel
                 value={practiceConfig}
                 onChange={setPracticeConfig}
                 disabled={busy}
                 hideTitle
               />
-            </WorkbenchStageDrawer>
-          ) : null}
-          {displayArtifacts.length > 0 ? (
-            <WorkbenchStageDrawer
-              title="产物中心"
-              hint={`${displayArtifacts.length} 份文件`}
-              open={artifactOpen}
-              onToggle={openArtifactBoard}
-            >
-              <ArtifactCenter
-                items={displayArtifacts}
-                busy={busy}
-                onRegenerateFromArtifact={handleRegenerateFromArtifact}
-                onDeleteArtifact={handleDeleteArtifact}
-                hideTitle
-              />
-            </WorkbenchStageDrawer>
-          ) : null}
+            </div>
+          </WorkbenchStageDrawer>
           {splitTarget ? (
             <WorkbenchStageDrawer
               title="按页拆分"
@@ -1145,6 +1042,67 @@ export function Chat({
               </div>
             </WorkbenchStageDrawer>
           ) : null}
+
+          {structureReached ? (
+            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm md:min-h-10 md:px-3 md:py-2">
+              <span className="shrink-0 text-xs font-medium text-slate-800 md:text-sm">阶段工作</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">结构化结果</span>
+              <button
+                type="button"
+                aria-expanded={structureOpen}
+                aria-label={`${structureOpen ? "收起" : "展开"}结构化结果`}
+                onClick={openStructureBoard}
+                className="ml-auto shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
+              >
+                {structureOpen ? "查看中" : "展开"}
+              </button>
+            </div>
+          ) : null}
+          {structureReached ? (
+            <WorkbenchStageDrawer
+              title="结构化结果"
+              hint="确认拆题、对齐后再继续"
+              open={structureOpen}
+              onToggle={openStructureBoard}
+              hideBar
+            >
+              <div className="flex flex-col gap-3">
+                <AlignmentChoicePanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  busy={busy}
+                  onSaved={() => setV2Tick((t) => t + 1)}
+                />
+                <StructuredResultPanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  onAfterSave={() => setV2Tick((t) => t + 1)}
+                  onRestructure={handleRestructure}
+                  busy={busy}
+                  layout="board"
+                />
+              </div>
+            </WorkbenchStageDrawer>
+          ) : null}
+          {displayArtifacts.length > 0 ? (
+            <WorkbenchStageDrawer
+              title="产物中心"
+              hint={`${displayArtifacts.length} 份文件`}
+              open={artifactOpen}
+              onToggle={openArtifactBoard}
+            >
+              <ArtifactCenter
+                items={displayArtifacts}
+                busy={busy}
+                onRegenerateFromArtifact={handleRegenerateFromArtifact}
+                onDeleteArtifact={handleDeleteArtifact}
+                hideTitle
+              />
+            </WorkbenchStageDrawer>
+          ) : null}
+
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
