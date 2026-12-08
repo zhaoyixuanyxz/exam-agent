@@ -106,35 +106,40 @@ export function UserGuidePage() {
             中间最大一块永远是<Em>聊天记录</Em>。上面几条短条默认收着，点「展开」才弹出公告栏，关了还是聊天。手机和电脑都不会把对话顶没。
           </p>
           <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80">
-            <table className="w-full min-w-[480px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[520px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/95">
+                  <th className="px-3 py-2.5 font-medium text-slate-600">位置</th>
                   <th className="px-3 py-2.5 font-medium text-slate-600">短条</th>
                   <th className="px-3 py-2.5 font-medium text-slate-600">点开能干什么</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2 text-slate-500">聊天上面</td>
                   <td className="px-3 py-2 font-medium text-slate-800">主流程与材料</td>
                   <td className="px-3 py-2 text-slate-600">
-                    三样一起看：<Em>主流程</Em>、<Em>当前目标材料</Em>、<Em>练习生成偏好</Em>（题量、题型等）
+                    三样一起看：<Em>主流程</Em>、<Em>当前目标材料</Em>、<Em>练习生成偏好</Em>
                   </td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
-                  <td className="px-3 py-2 font-medium text-slate-800">按页拆分</td>
+                  <td className="px-3 py-2 text-slate-500">聊天上面</td>
+                  <td className="px-3 py-2 font-medium text-slate-800">阶段工作</td>
                   <td className="px-3 py-2 text-slate-600">
-                    有 PDF 时出现在聊天区和输入框之间，就地展开/收起。合订本可按页拆成多套
+                    结构化出结果后出现，只展开<Em>结构化结果</Em>
                   </td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-white">
-                  <td className="px-3 py-2 font-medium text-slate-800">阶段工作</td>
-                  <td className="px-3 py-2 text-slate-600">
-                    结构化出结果后出现，只展开<Em>结构化结果</Em>：核对拆题、对齐、确认
-                  </td>
-                </tr>
-                <tr className="bg-slate-50/50">
+                  <td className="px-3 py-2 text-slate-500">聊天上面</td>
                   <td className="px-3 py-2 font-medium text-slate-800">产物中心</td>
                   <td className="px-3 py-2 text-slate-600">已有生成文件时出现：考点说明、练习卷、答案</td>
+                </tr>
+                <tr className="bg-slate-50/50">
+                  <td className="px-3 py-2 text-slate-500">聊天和输入框之间</td>
+                  <td className="px-3 py-2 font-medium text-slate-800">按页拆分</td>
+                  <td className="px-3 py-2 text-slate-600">
+                    有 PDF 就出现，<Em>就地展开/收起</Em>（不是弹窗）。不是每份卷都要点，见下面
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -147,6 +152,29 @@ export function UserGuidePage() {
           <p className="mt-2 leading-relaxed">
             底部输入区可选 PDF / Word / 链接 / 粘贴正文。切换会话时，没做完的生成可在后台继续（列表里标「生成中」）。
           </p>
+          <div className="mt-4 space-y-1.5">
+            <h4 className={h4Step}>按页拆分：什么时候才要点</h4>
+            <p className="leading-relaxed">
+              一份 PDF <Em>本来就是一套卷</Em>（月考、中考真题那种），<Em>不用点</Em>
+              。那条只是因为有 PDF 才出现，不等于这一步必须做。
+            </p>
+            <p className="leading-relaxed">要去点的时候只有两种：</p>
+            <ol className="ml-4 list-decimal space-y-1.5 marker:text-slate-400">
+              <li>
+                <Em>你自己知道这是合订本</Em>
+                ——一本 PDF 里装着好几套卷。在确认结构化<Em>之前</Em>
+                展开它，点「这是合订本」，改好页码再拆。拆完在材料里选其中一套，再走拆题、确认。
+              </li>
+              <li>
+                <Em>系统拦住你了</Em>
+                ——结构化结果里写着「待分套」，确认按钮点不了（常见是题号重复）。这时要么按页切开，要么其实只有一套，点「按单套继续」。
+              </li>
+            </ol>
+            <div className={tipsBox}>
+              <span className="font-medium text-violet-800/90">大白话</span>
+              ：先看是不是好几套卷订在一份文件里；不是就别理这条，是才在确认结构化前拆开。
+            </div>
+          </div>
         </section>
 
         <section className={`${card} space-y-4`} aria-labelledby="ug-section-2">
@@ -225,13 +253,17 @@ export function UserGuidePage() {
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
               <span className="font-medium text-slate-800">场景 A：我只想把这套卷子变成题、能搜到</span>
               <p className="mt-1.5 text-sm text-slate-600">
-                工作台上传 → 展开阶段工作，<Em>确认</Em>结构化 → 去 <Link to="/question-bank" className={link}>「题库」</Link> 搜一搜。
+                单套卷<Em>不要点按页拆分</Em>。工作台上传 → 展开阶段工作，<Em>确认</Em>结构化 → 去
+                <Link to="/question-bank" className={link}>
+                  「题库」
+                </Link>
+                搜一搜。
               </p>
             </li>
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
               <span className="font-medium text-slate-800">场景 B：合订本要拆成几套再做</span>
               <p className="mt-1.5 text-sm text-slate-600">
-                上传 PDF → 在聊天下方展开「按页拆分」→ 标合订本、填页码、拆分 → 再确认其中一套。
+                上传 PDF → 在聊天下方展开「按页拆分」→ 标合订本、填页码、拆分 → 再确认其中一套。单套卷不要走这一步。
               </p>
             </li>
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
@@ -277,11 +309,23 @@ export function UserGuidePage() {
                   <td className="px-3 py-2 align-top text-slate-600">展开「主流程与材料」，最下面是练习生成偏好</td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
+                  <td className="px-3 py-2 align-top font-medium text-slate-800">聊天下面多了一条「按页拆分」</td>
+                  <td className="px-3 py-2 align-top text-slate-500">有 PDF 就会出现，不等于必须拆</td>
+                  <td className="px-3 py-2 align-top text-slate-600">
+                    <Em>一套卷不用点</Em>。只有合订本，或确认不了写着「待分套」时才展开
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2 align-top font-medium text-slate-800">结构化确认点不了</td>
+                  <td className="px-3 py-2 align-top text-slate-500">材料处于「待分套」</td>
+                  <td className="px-3 py-2 align-top text-slate-600">合订本就按页拆开；其实只有一套就点「按单套继续」</td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
                   <td className="px-3 py-2 align-top font-medium text-slate-800">治理里没有题</td>
                   <td className="px-3 py-2 align-top text-slate-500">当前没有待你处理的那类状态</td>
                   <td className="px-3 py-2 align-top text-slate-600">有题进库、且流程设计会往治理送时才会有</td>
                 </tr>
-                <tr className="bg-slate-50/50">
+                <tr className="bg-white">
                   <td className="px-3 py-2 align-top font-medium text-slate-800">资料源打不开</td>
                   <td className="px-3 py-2 align-top text-slate-500">对方网站限制或需登录</td>
                   <td className="px-3 py-2 align-top text-slate-600">
