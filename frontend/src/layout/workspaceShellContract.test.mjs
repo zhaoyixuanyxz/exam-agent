@@ -21,15 +21,16 @@ describe("workspace stays usable while generating", () => {
     assert.match(shell, /h-\[100dvh\]/);
   });
 
-  it("does not auto-open the full-bleed practice board", () => {
-    const auto = chat.slice(chat.indexOf("if (practiceReached && !practiceAutoRef.current)"));
-    const block = auto.slice(0, auto.indexOf("}, [structureReached"));
-    assert.match(block, /setPracticeOpen\(false\)/);
-    assert.doesNotMatch(block, /setPracticeOpen\(true\)/);
+  it("does not auto-open a practice overlay", () => {
+    assert.doesNotMatch(chat, /setPracticeOpen\(true\)/);
+    assert.match(chat, /练习生成偏好/);
   });
 
   it("does not open the mobile sidebar by default or paint every token on phones", () => {
-    assert.match(sidebar, /useState\(false\)/);
+    assert.match(shell, /useState\(false\)/);
+    assert.match(shell, /md:hidden/);
+    assert.match(sidebar, /absolute inset-y-0 left-0/);
+    assert.match(sidebar, /scrollIntoView/);
     assert.match(jobs, /isStreamTokenLine/);
     assert.match(jobs, /shouldYieldStreamSlice/);
     assert.match(jobs, /setTimeout/);
