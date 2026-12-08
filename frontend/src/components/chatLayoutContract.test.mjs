@@ -25,14 +25,16 @@ describe("Chat workbench chat-first layout", () => {
     assert.match(src, /阶段工作/);
     assert.match(src, /hideBar/);
     assert.match(src, /openArtifactBoard/);
+    assert.match(src, /openSplitBoard/);
     assert.match(src, /title="产物中心"/);
+    assert.match(src, /title="按页拆分"/);
     assert.doesNotMatch(src, /试卷考点拆解助手/);
     assert.doesNotMatch(src, /✨ 多轮对话/);
     assert.match(src, /layout="board"/);
     assert.match(src, /fill/);
   });
 
-  it("keeps split UI inside the chat scroller and artifacts in a stage drawer", () => {
+  it("keeps artifacts and split UI in stage drawers outside the chat scroller", () => {
     const composerMarker =
       "shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80";
     const scrollStart = src.indexOf("ref={chatScrollRef}");
@@ -40,12 +42,14 @@ describe("Chat workbench chat-first layout", () => {
     assert.ok(scrollStart >= 0 && composerStart > scrollStart);
     const chatColumnScroll = src.slice(scrollStart, composerStart);
     assert.doesNotMatch(chatColumnScroll, /<ArtifactCenter/);
-    assert.match(chatColumnScroll, /按页拆分/);
+    assert.doesNotMatch(chatColumnScroll, /按页拆分/);
     assert.ok(chatColumnScroll.includes("overflow-y-auto"));
     assert.match(src, /<ArtifactCenter/);
     const chromeStart = src.indexOf('title="主流程与材料"');
     const artifactIdx = src.indexOf("<ArtifactCenter");
+    const splitIdx = src.indexOf('title="按页拆分"');
     assert.ok(chromeStart >= 0 && artifactIdx > chromeStart && artifactIdx < scrollStart);
+    assert.ok(splitIdx > chromeStart && splitIdx < scrollStart);
   });
 
   it("scrolls the bottom sentinel with block end (not default start)", () => {
