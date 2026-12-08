@@ -46,7 +46,9 @@ describe("Chat workbench chat-first layout", () => {
     const panels = src.match(/<StructuredResultPanel/g);
     assert.equal(panels?.length, 1);
     assert.match(src, /ref=\{chatScrollRef\}/);
-    assert.match(src, /max-md:max-h-\[min\(42vh,18rem\)\]/);
+    assert.match(src, /max-md:max-h-\[min\(38vh,16rem\)\]/);
+    assert.match(src, /overflow-x-hidden overflow-y-auto/);
+    assert.match(src, /max-md:shrink-0/);
   });
 });
 

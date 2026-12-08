@@ -26,7 +26,11 @@ export function WorkbenchStageDrawer({ title, hint, open, onToggle, children }: 
           {open ? "收起" : "展开"}
         </button>
       </div>
-      {open ? <div className="mt-2 flex min-h-0 flex-1 flex-col">{children}</div> : null}
+      {open ? (
+        <div className="relative z-10 mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -120,7 +120,7 @@ export function AlignmentChoicePanel({
   const alignmentJson = data.alignment_json;
   if (alignmentJson) {
     return (
-      <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
         <h2 className="mb-1 text-sm font-semibold text-slate-800">对齐（已保存）</h2>
         <p className="text-xs text-slate-600">
           {String((alignmentJson as { grade_min?: string }).grade_min ?? "")} ·{" "}
@@ -160,7 +160,7 @@ export function AlignmentChoicePanel({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <h2 className="mb-1 text-sm font-semibold text-slate-800">对齐（选择题）</h2>
       <p className="mb-3 text-xs text-slate-500">
         结构化已确认。点选年级、科目，核对题型数量后保存——不用在聊天里打字。

@@ -750,18 +750,20 @@ export function Chat({
         {(structureReached || practiceReached) && (
           <div
             className={`flex min-h-0 flex-col gap-2 ${
-              anyStageOpen ? "md:h-full md:w-[min(22rem,38%)] md:shrink-0" : "sm:flex-row"
+              anyStageOpen
+                ? "max-md:shrink-0 md:h-full md:w-[min(22rem,38%)] md:shrink-0"
+                : "sm:flex-row"
             }`}
           >
             {structureReached ? (
-              <div className={structureExpanded ? "flex min-h-0 flex-1 flex-col" : "min-w-0 flex-1"}>
+              <div className={structureExpanded ? "flex min-h-0 flex-col md:flex-1" : "min-w-0 flex-1"}>
               <WorkbenchStageDrawer
                 title="结构化结果"
                 hint={structureOpen ? undefined : "确认拆题后再继续"}
                 open={structureOpen}
                 onToggle={() => setStructureOpen((v) => !v)}
               >
-                <div className="flex min-h-0 flex-1 flex-col gap-2 max-md:max-h-[min(42vh,18rem)]">
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto rounded-xl bg-white max-md:max-h-[min(38vh,16rem)]">
                   <AlignmentChoicePanel
                     conversationId={conversationId}
                     paperId={targetPaperId}
@@ -769,7 +771,7 @@ export function Chat({
                     busy={busy}
                     onSaved={() => setV2Tick((t) => t + 1)}
                   />
-                  <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     <StructuredResultPanel
                       conversationId={conversationId}
                       paperId={targetPaperId}
@@ -791,12 +793,14 @@ export function Chat({
                   open={practiceOpen}
                   onToggle={() => setPracticeOpen((v) => !v)}
                 >
-                  <PracticeGenerateConfigPanel
-                    value={practiceConfig}
-                    onChange={setPracticeConfig}
-                    disabled={busy}
-                    hideTitle
-                  />
+                  <div className="max-md:max-h-[min(32vh,14rem)] max-md:overflow-y-auto">
+                    <PracticeGenerateConfigPanel
+                      value={practiceConfig}
+                      onChange={setPracticeConfig}
+                      disabled={busy}
+                      hideTitle
+                    />
+                  </div>
                 </WorkbenchStageDrawer>
               </div>
             ) : null}
