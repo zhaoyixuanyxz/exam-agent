@@ -6,23 +6,20 @@ import { describe, it } from "node:test";
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Chat.tsx"), "utf8");
 
-describe("Chat workbench split layout", () => {
-  it("uses a two-column workbench on md+", () => {
+describe("Chat workbench chat-first layout", () => {
+  it("does not lock the workbench to a 1:1 two-column split", () => {
     assert.doesNotMatch(src, /max-w-3xl/);
-    assert.match(src, /md:grid-cols-2/);
+    assert.doesNotMatch(src, /md:grid-cols-2/);
+    assert.match(src, /WorkbenchStageDrawer/);
     assert.match(src, /StructuredResultPanel/);
+    assert.match(src, /PracticeGenerateConfigPanel/);
   });
 
-  it("puts alignment, practice config, then structured preview before the chat scroller", () => {
-    const alignIdx = src.indexOf("<AlignmentChoicePanel");
-    const practiceIdx = src.indexOf("<PracticeGenerateConfigPanel");
-    const panelIdx = src.indexOf("<StructuredResultPanel");
-    const scrollIdx = src.indexOf("ref={chatScrollRef}");
-    assert.ok(alignIdx >= 0 && practiceIdx > alignIdx);
-    assert.ok(panelIdx > practiceIdx);
-    assert.ok(scrollIdx > panelIdx);
-    const leftStack = src.slice(alignIdx, panelIdx);
-    assert.doesNotMatch(leftStack, /ref=\{chatScrollRef\}/);
+  it("gates structured and practice drawers on stage helpers", () => {
+    assert.match(src, /structureStageReached/);
+    assert.match(src, /practiceStageReached/);
+    assert.match(src, /structureReached && structureOpen/);
+    assert.match(src, /practiceReached && practiceOpen/);
   });
 
   it("keeps artifact and split UI inside the chat scroller above the composer", () => {
@@ -45,9 +42,23 @@ describe("Chat workbench split layout", () => {
     assert.equal(matches?.length, 2, "both auto and smooth autoscroll must use block: end");
   });
 
-  it("gives preview and chat scroller a definite height on narrow viewports", () => {
-    const hits = src.match(/max-md:h-\[min\(70vh,32rem\)\]/g);
-    assert.equal(hits?.length, 2, "preview column and chat scroller each need the narrow max height");
-    assert.match(src, /md:h-full/);
+  it("renders StructuredResultPanel once and keeps chat scroller always present", () => {
+    const panels = src.match(/<StructuredResultPanel/g);
+    assert.equal(panels?.length, 1);
+    assert.match(src, /ref=\{chatScrollRef\}/);
+    assert.match(src, /max-md:max-h-\[min\(42vh,18rem\)\]/);
+  });
+});
+
+describe("WorkbenchStageDrawer toggle control", () => {
+  const drawer = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "WorkbenchStageDrawer.tsx"),
+    "utf8",
+  );
+
+  it("exposes a dedicated expand/collapse button", () => {
+    assert.match(drawer, /<button[\s\S]*aria-expanded=\{open\}/);
+    assert.match(drawer, /\{open \? "收起" : "展开"\}/);
+    assert.match(drawer, /rounded-md border border-slate-300/);
   });
 });

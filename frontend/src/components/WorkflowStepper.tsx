@@ -18,6 +18,7 @@ type Props = {
   onRetryAnalyze: () => void;
   onRetryGenerate: () => void;
   onRetryDownload: () => void;
+  onStepsChange?: (steps: WorkflowStep[]) => void;
 };
 
 const stateLabel: Record<string, string> = {
@@ -78,6 +79,7 @@ export function WorkflowStepper({
   onRetryAnalyze,
   onRetryGenerate,
   onRetryDownload,
+  onStepsChange,
 }: Props) {
   const { getJob } = useStreamJobs();
   const [steps, setSteps] = useState<WorkflowStep[]>([]);
@@ -125,6 +127,10 @@ export function WorkflowStepper({
     };
   }, [conversationId, paperId, refreshKey]);
 
+  useEffect(() => {
+    onStepsChange?.(steps);
+  }, [steps, onStepsChange]);
+
   const effectiveFailedKey = useMemo(() => {
     const fromStep = steps.find((s) => s.state === "failed")?.key;
     if (fromStep) return fromStep;
@@ -137,7 +143,7 @@ export function WorkflowStepper({
 
   if (!paperId) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-3 text-sm text-slate-500">
+      <div className="rounded-xl border border-dashed border-slate-200 bg-white/60 px-3 py-2 text-xs text-slate-500 md:text-sm">
         请先上传材料并选择目标试卷，以显示主流程步骤。
       </div>
     );
@@ -148,11 +154,11 @@ export function WorkflowStepper({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-3 shadow-sm">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-semibold text-slate-800">主流程</div>
+    <div className="rounded-xl border border-slate-200/80 bg-white/80 p-2 shadow-sm md:p-3">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 md:mb-2">
+        <div className="text-xs font-semibold text-slate-800 md:text-sm">主流程</div>
         {agentActive && (
-          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800">助手处理中</span>
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] text-violet-800">助手处理中</span>
         )}
       </div>
       {(clientErrorHint || liveStreamError) && (
@@ -168,20 +174,20 @@ export function WorkflowStepper({
           </button>
         </div>
       )}
-      <ol className="flex flex-col gap-2">
+      <ol className="flex gap-1.5 overflow-x-auto pb-0.5 md:gap-2">
         {steps.map((s) => {
           const fail = s.state === "failed" || effectiveFailedKey === s.key;
           const highlight = fail && s.state !== "completed";
           return (
             <li
               key={s.key}
-              className={`flex flex-col gap-1.5 rounded-xl border px-2.5 py-2 text-xs ${badgeClass(s.state)}${
+              className={`flex min-w-[6.5rem] flex-1 flex-col gap-1 rounded-lg border px-2 py-1.5 text-[11px] md:min-w-0 md:rounded-xl md:px-2.5 md:py-2 md:text-xs ${badgeClass(s.state)}${
                 highlight ? " ring-2 ring-rose-300 ring-offset-1" : ""
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="font-medium text-slate-800">{s.name}</span>
-                <span className="ml-auto shrink-0 text-[11px] opacity-90">
+              <div className="flex min-w-0 items-center gap-1 md:gap-2">
+                <span className="truncate font-medium text-slate-800">{s.name}</span>
+                <span className="ml-auto shrink-0 text-[10px] opacity-90 md:text-[11px]">
                   {stateLabel[s.state] ?? s.state}
                 </span>
               </div>
