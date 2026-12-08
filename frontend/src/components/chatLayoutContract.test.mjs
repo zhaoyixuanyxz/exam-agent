@@ -13,18 +13,30 @@ describe("Chat workbench split layout", () => {
     assert.match(src, /StructuredResultPanel/);
   });
 
+  it("puts alignment, practice config, then structured preview before the chat scroller", () => {
+    const alignIdx = src.indexOf("<AlignmentChoicePanel");
+    const practiceIdx = src.indexOf("<PracticeGenerateConfigPanel");
+    const panelIdx = src.indexOf("<StructuredResultPanel");
+    const scrollIdx = src.indexOf("ref={chatScrollRef}");
+    assert.ok(alignIdx >= 0 && practiceIdx > alignIdx);
+    assert.ok(panelIdx > practiceIdx);
+    assert.ok(scrollIdx > panelIdx);
+    const leftStack = src.slice(alignIdx, panelIdx);
+    assert.doesNotMatch(leftStack, /ref=\{chatScrollRef\}/);
+  });
+
   it("keeps artifact and split UI inside the chat scroller above the composer", () => {
     const composerMarker =
       "shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80";
     const scrollStart = src.indexOf("ref={chatScrollRef}");
     const composerStart = src.indexOf(composerMarker);
     assert.ok(scrollStart >= 0 && composerStart > scrollStart);
-    const leftColumnScroll = src.slice(scrollStart, composerStart);
-    assert.match(leftColumnScroll, /<ArtifactCenter/);
-    assert.match(leftColumnScroll, /按页拆分/);
-    assert.ok(leftColumnScroll.includes("overflow-y-auto"));
-    const bottomRefIdx = leftColumnScroll.indexOf("ref={bottomRef}");
-    const artifactIdx = leftColumnScroll.indexOf("<ArtifactCenter");
+    const chatColumnScroll = src.slice(scrollStart, composerStart);
+    assert.match(chatColumnScroll, /<ArtifactCenter/);
+    assert.match(chatColumnScroll, /按页拆分/);
+    assert.ok(chatColumnScroll.includes("overflow-y-auto"));
+    const bottomRefIdx = chatColumnScroll.indexOf("ref={bottomRef}");
+    const artifactIdx = chatColumnScroll.indexOf("<ArtifactCenter");
     assert.ok(bottomRefIdx >= 0 && artifactIdx > bottomRefIdx);
   });
 
@@ -33,8 +45,9 @@ describe("Chat workbench split layout", () => {
     assert.equal(matches?.length, 2, "both auto and smooth autoscroll must use block: end");
   });
 
-  it("gives the structured preview column a definite height on narrow viewports", () => {
-    assert.match(src, /max-md:h-\[min\(70vh,32rem\)\]/);
+  it("gives preview and chat scroller a definite height on narrow viewports", () => {
+    const hits = src.match(/max-md:h-\[min\(70vh,32rem\)\]/g);
+    assert.equal(hits?.length, 2, "preview column and chat scroller each need the narrow max height");
     assert.match(src, /md:h-full/);
   });
 });
