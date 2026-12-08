@@ -112,8 +112,7 @@ export function Chat({
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
   const [structureOpen, setStructureOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const [flowOpen, setFlowOpen] = useState(false);
-  const [materialOpen, setMaterialOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -190,31 +189,21 @@ export function Chat({
   const practiceAutoRef = useRef(false);
 
   const openStructureBoard = useCallback(() => {
-    setFlowOpen(false);
-    setMaterialOpen(false);
+    setSetupOpen(false);
     setPracticeOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
   const openPracticeBoard = useCallback(() => {
-    setFlowOpen(false);
-    setMaterialOpen(false);
+    setSetupOpen(false);
     setStructureOpen(false);
     setPracticeOpen((v) => !v);
   }, []);
 
-  const openFlowBoard = useCallback(() => {
-    setMaterialOpen(false);
+  const openSetupBoard = useCallback(() => {
     setStructureOpen(false);
     setPracticeOpen(false);
-    setFlowOpen((v) => !v);
-  }, []);
-
-  const openMaterialBoard = useCallback(() => {
-    setFlowOpen(false);
-    setStructureOpen(false);
-    setPracticeOpen(false);
-    setMaterialOpen((v) => !v);
+    setSetupOpen((v) => !v);
   }, []);
 
   useEffect(() => {
@@ -222,8 +211,7 @@ export function Chat({
     practiceAutoRef.current = false;
     setStructureOpen(false);
     setPracticeOpen(false);
-    setFlowOpen(false);
-    setMaterialOpen(false);
+    setSetupOpen(false);
   }, [conversationId, targetPaperId]);
 
   useEffect(() => {
@@ -231,7 +219,7 @@ export function Chat({
     if (structureReached && !structureAutoRef.current) {
       structureAutoRef.current = true;
       if (!practiceReached) {
-        setStructureOpen(true);
+        setStructureOpen(false);
         setPracticeOpen(false);
       }
     }
@@ -767,101 +755,129 @@ export function Chat({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <div className="flex shrink-0 flex-col gap-2">
           <WorkbenchStageDrawer
-            title="主流程"
-            hint={
-              workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
-              (workflowSteps.some((s) => s.state === "completed") ? "步骤已完成，点开查看" : "点开查看进度")
-            }
-            open={flowOpen}
-            onToggle={openFlowBoard}
-          >
-            <WorkflowStepper
-              conversationId={conversationId}
-              paperId={targetPaperId}
-              refreshKey={v2Tick}
-              busy={busy}
-              clientErrorHint={clientStreamErrorHint}
-              onClearClientErrorHint={() => setClientStreamErrorHint(null)}
-              onRetryUpload={handleRetryUpload}
-              onRetryStructure={handleRestructure}
-              onRetryAnalyze={handleRetryAnalyze}
-              onRetryGenerate={handleRetryGenerate}
-              onRetryDownload={handleRetryDownload}
-              onStepsChange={handleStepsChange}
-              hideTitle
-            />
-          </WorkbenchStageDrawer>
-          <WorkbenchStageDrawer
-            title="当前目标材料"
+            title="主流程与材料"
             hint={
               targetPaper
-                ? `${(targetPaper.display_name || "").trim() || "未命名材料"} · ${targetPaper.structured_confirm_status ?? "—"}`
-                : "未选材料"
+                ? `${(targetPaper.display_name || "").trim() || "未命名材料"} · ${
+                    workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
+                    (workflowSteps.some((s) => s.state === "completed") ? "可查看进度" : "点开查看")
+                  }`
+                : workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
+                  "点开同时看进度和材料"
             }
-            open={materialOpen}
-            onToggle={openMaterialBoard}
+            open={setupOpen}
+            onToggle={openSetupBoard}
           >
-            <MaterialSelector
-              conversationId={conversationId}
-              papers={papers}
-              targetPaperId={targetPaperId}
-              onTargetChange={setTargetPaperId}
-              onPapersChanged={() => {
-                void loadPapers();
-                setV2Tick((t) => t + 1);
-              }}
-              hideTitle
-            />
+            <div className="flex flex-col gap-4">
+              <p className="text-sm font-semibold text-slate-800">主流程</p>
+              <WorkflowStepper
+                conversationId={conversationId}
+                paperId={targetPaperId}
+                refreshKey={v2Tick}
+                busy={busy}
+                clientErrorHint={clientStreamErrorHint}
+                onClearClientErrorHint={() => setClientStreamErrorHint(null)}
+                onRetryUpload={handleRetryUpload}
+                onRetryStructure={handleRestructure}
+                onRetryAnalyze={handleRetryAnalyze}
+                onRetryGenerate={handleRetryGenerate}
+                onRetryDownload={handleRetryDownload}
+                onStepsChange={handleStepsChange}
+                hideTitle
+              />
+              <p className="text-sm font-semibold text-slate-800">当前目标材料</p>
+              <MaterialSelector
+                conversationId={conversationId}
+                papers={papers}
+                targetPaperId={targetPaperId}
+                onTargetChange={setTargetPaperId}
+                onPapersChanged={() => {
+                  void loadPapers();
+                  setV2Tick((t) => t + 1);
+                }}
+                hideTitle
+              />
+            </div>
           </WorkbenchStageDrawer>
-        {(structureReached || practiceReached) && (
-          <>
-            {structureReached ? (
-              <WorkbenchStageDrawer
-                title="结构化结果"
-                hint="确认拆题、对齐后再继续"
-                open={structureOpen}
-                onToggle={openStructureBoard}
-              >
-                <div className="flex flex-col gap-3">
-                  <AlignmentChoicePanel
-                    conversationId={conversationId}
-                    paperId={targetPaperId}
-                    refreshKey={v2Tick}
-                    busy={busy}
-                    onSaved={() => setV2Tick((t) => t + 1)}
-                  />
-                  <StructuredResultPanel
-                    conversationId={conversationId}
-                    paperId={targetPaperId}
-                    refreshKey={v2Tick}
-                    onAfterSave={() => setV2Tick((t) => t + 1)}
-                    onRestructure={handleRestructure}
-                    busy={busy}
-                    layout="board"
-                  />
-                </div>
-              </WorkbenchStageDrawer>
-            ) : null}
-            {practiceReached ? (
-              <WorkbenchStageDrawer
-                title="练习生成配置"
-                hint="出练习前可改题量与题型"
-                open={practiceOpen}
-                onToggle={openPracticeBoard}
-                fill
-              >
-                <PracticeGenerateConfigPanel
-                  value={practiceConfig}
-                  onChange={setPracticeConfig}
-                  disabled={busy}
-                  hideTitle
+          {(structureReached || practiceReached) && (
+            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm md:min-h-10 md:px-3 md:py-2">
+              <span className="shrink-0 text-xs font-medium text-slate-800 md:text-sm">阶段工作</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">
+                {practiceReached ? "结构化结果 · 练习生成配置" : "结构化结果"}
+              </span>
+              <div className="ml-auto flex shrink-0 gap-1.5">
+                {structureReached ? (
+                  <button
+                    type="button"
+                    aria-expanded={structureOpen}
+                    aria-label={`${structureOpen ? "收起" : "展开"}结构化结果`}
+                    onClick={openStructureBoard}
+                    className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
+                  >
+                    {structureOpen ? "结构化·查看中" : "展开结构化"}
+                  </button>
+                ) : null}
+                {practiceReached ? (
+                  <button
+                    type="button"
+                    aria-expanded={practiceOpen}
+                    aria-label={`${practiceOpen ? "收起" : "展开"}练习生成配置`}
+                    onClick={openPracticeBoard}
+                    className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
+                  >
+                    {practiceOpen ? "练习配置·查看中" : "展开练习配置"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          )}
+          {structureReached ? (
+            <WorkbenchStageDrawer
+              title="结构化结果"
+              hint="确认拆题、对齐后再继续"
+              open={structureOpen}
+              onToggle={openStructureBoard}
+              hideBar
+            >
+              <div className="flex flex-col gap-3">
+                <AlignmentChoicePanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  busy={busy}
+                  onSaved={() => setV2Tick((t) => t + 1)}
                 />
-              </WorkbenchStageDrawer>
-            ) : null}
-          </>
-        )}
+                <StructuredResultPanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  onAfterSave={() => setV2Tick((t) => t + 1)}
+                  onRestructure={handleRestructure}
+                  busy={busy}
+                  layout="board"
+                />
+              </div>
+            </WorkbenchStageDrawer>
+          ) : null}
+          {practiceReached ? (
+            <WorkbenchStageDrawer
+              title="练习生成配置"
+              hint="出练习前可改题量与题型"
+              open={practiceOpen}
+              onToggle={openPracticeBoard}
+              fill
+              hideBar
+            >
+              <PracticeGenerateConfigPanel
+                value={practiceConfig}
+                onChange={setPracticeConfig}
+                disabled={busy}
+                hideTitle
+              />
+            </WorkbenchStageDrawer>
+          ) : null}
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
