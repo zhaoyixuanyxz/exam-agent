@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Chat.tsx"), "utf8");
+
+describe("Chat workbench chat-first layout", () => {
+  it("does not lock the workbench to a 1:1 two-column split", () => {
+    assert.doesNotMatch(src, /max-w-3xl/);
+    assert.doesNotMatch(src, /md:grid-cols-2/);
+    assert.match(src, /WorkbenchStageDrawer/);
+    assert.match(src, /StructuredResultPanel/);
+    assert.match(src, /PracticeGenerateConfigPanel/);
+  });
+
+  it("gates structured and practice drawers on stage helpers", () => {
+    assert.match(src, /structureStageReached/);
+    assert.match(src, /practiceStageReached/);
+    assert.match(src, /openStructureBoard/);
+    assert.match(src, /openPracticeBoard/);
+    assert.match(src, /openFlowBoard/);
+    assert.match(src, /openMaterialBoard/);
+    assert.match(src, /title="主流程"/);
+    assert.match(src, /title="当前目标材料"/);
+    assert.match(src, /layout="board"/);
+    assert.match(src, /fill/);
+  });
+
+  it("keeps artifact and split UI inside the chat scroller above the composer", () => {
+    const composerMarker =
+      "shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80";
+    const scrollStart = src.indexOf("ref={chatScrollRef}");
+    const composerStart = src.indexOf(composerMarker);
+    assert.ok(scrollStart >= 0 && composerStart > scrollStart);
+    const chatColumnScroll = src.slice(scrollStart, composerStart);
+    assert.match(chatColumnScroll, /<ArtifactCenter/);
+    assert.match(chatColumnScroll, /按页拆分/);
+    assert.ok(chatColumnScroll.includes("overflow-y-auto"));
+    const bottomRefIdx = chatColumnScroll.indexOf("ref={bottomRef}");
+    const artifactIdx = chatColumnScroll.indexOf("<ArtifactCenter");
+    assert.ok(bottomRefIdx >= 0 && artifactIdx > bottomRefIdx);
+  });
+
+  it("scrolls the bottom sentinel with block end (not default start)", () => {
+    const matches = src.match(/scrollIntoView\(\{[^}]*block:\s*["']end["']/g);
+    assert.equal(matches?.length, 2, "both auto and smooth autoscroll must use block: end");
+  });
+
+  it("renders StructuredResultPanel once and keeps chat scroller always present", () => {
+    const panels = src.match(/<StructuredResultPanel/g);
+    assert.equal(panels?.length, 1);
+    assert.match(src, /ref=\{chatScrollRef\}/);
+    assert.doesNotMatch(src, /md:grid-cols-2/);
+    assert.match(src, /min-h-0 flex-1 flex-col gap-3 overflow-y-auto/);
+  });
+});
+
+describe("WorkbenchStageDrawer toggle control", () => {
+  const drawer = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "WorkbenchStageDrawer.tsx"),
+    "utf8",
+  );
+
+  it("opens a closeable bulletin-board dialog", () => {
+    assert.match(drawer, /createPortal/);
+    assert.match(drawer, /role="dialog"/);
+    assert.match(drawer, /关闭/);
+    assert.match(drawer, /\{open \? "查看中" : "展开"\}/);
+    assert.match(drawer, /fill/);
+    assert.match(drawer, /h-full min-h-0 w-full/);
+    assert.match(drawer, /exam-workspace-stage/);
+    assert.match(drawer, /absolute inset-0 z-40/);
+    assert.doesNotMatch(drawer, /document\.body\.style\.overflow/);
+  });
+});

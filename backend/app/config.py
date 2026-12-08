@@ -83,8 +83,6 @@ class Settings(BaseSettings):
     practice_pdf_latex_xelatex_cmd: str = "xelatex"
     practice_pdf_write_formula_diagnostics: bool = False
 
-    edu_policy_refresh_enabled: bool = False
-
     @property
     def upload_dir(self) -> Path:
         p = self.data_dir / "uploads"

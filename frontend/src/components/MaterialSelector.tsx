@@ -20,6 +20,7 @@ type Props = {
   targetPaperId: string | null;
   onTargetChange: (id: string) => void;
   onPapersChanged: () => void;
+  hideTitle?: boolean;
 };
 
 function shortId(id: string) {
@@ -49,6 +50,7 @@ export function MaterialSelector({
   targetPaperId,
   onTargetChange,
   onPapersChanged,
+  hideTitle = false,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -100,7 +102,7 @@ export function MaterialSelector({
 
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-3 shadow-sm">
-      <div className="mb-2 text-sm font-semibold text-slate-800">当前目标材料</div>
+      {hideTitle ? null : <div className="mb-2 text-sm font-semibold text-slate-800">当前目标材料</div>}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="flex flex-1 items-center gap-2 text-sm text-slate-700">
           <span className="shrink-0 text-slate-500">选择</span>

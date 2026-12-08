@@ -1,8 +1,5 @@
-import asyncio
-import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -12,39 +9,15 @@ from fastapi.staticfiles import StaticFiles
 
 from app.agent.graph import setup_checkpoint, shutdown_checkpoint
 from app.api.chat import router as chat_router
-from app.api.edu_policy import router as edu_policy_router
 from app.api.governance import router as governance_router
 from app.api.exam_papers import router as exam_papers_router
 from app.api.knowledge_v23 import router as knowledge_v23_router
-from app.api.multi_paper import router as multi_paper_router
 from app.api.paper_sets_v23 import router as paper_sets_v23_router
 from app.api.question_bank_v23 import router as question_bank_v23_router
+from app.api.resource_directory import router as resource_directory_router
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
-from app.services.edu_policy_refresh import refresh_edu_policy
-from app.services.edu_policy_schedule import next_monthly_run
-
-logger = logging.getLogger(__name__)
-
-
-async def _edu_policy_monthly_loop() -> None:
-    while True:
-        if not settings.edu_policy_refresh_enabled:
-            await asyncio.sleep(3600)
-            continue
-        now = datetime.now().astimezone()
-        target = next_monthly_run(now)
-        delay = (target - now).total_seconds()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        if not settings.edu_policy_refresh_enabled:
-            continue
-        try:
-            await asyncio.to_thread(refresh_edu_policy)
-            logger.info("edu-policy monthly refresh completed")
-        except Exception:
-            logger.exception("edu-policy monthly refresh failed")
 
 
 @asynccontextmanager
@@ -55,7 +28,6 @@ async def lifespan(app: FastAPI):
     settings.export_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     await setup_checkpoint()
-    asyncio.create_task(_edu_policy_monthly_loop())
     yield
     await shutdown_checkpoint()
 
@@ -75,18 +47,35 @@ app.add_middleware(
 
 app.include_router(chat_router)
 app.include_router(exam_papers_router)
-app.include_router(multi_paper_router)
 app.include_router(question_bank_v23_router)
 app.include_router(knowledge_v23_router)
 app.include_router(paper_sets_v23_router)
 app.include_router(users_v23_router)
 app.include_router(governance_router)
-app.include_router(edu_policy_router)
+app.include_router(resource_directory_router)
 app.mount(
     "/export-files",
     StaticFiles(directory=settings.export_dir.as_posix()),
     name="export-files",
 )
+
+# Unmatched /api/* → 404 (before SPA GET catch-all, which would otherwise yield 405 on POST).
+_API_TOMBSTONE_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+
+
+@app.api_route("/api", methods=_API_TOMBSTONE_METHODS, include_in_schema=False)
+async def _api_unmatched_root() -> None:
+    raise HTTPException(404)
+
+
+@app.api_route(
+    "/api/{full_path:path}",
+    methods=_API_TOMBSTONE_METHODS,
+    include_in_schema=False,
+)
+async def _api_unmatched(full_path: str) -> None:  # noqa: ARG001
+    raise HTTPException(404)
+
 
 # Docker / VPS：单容器托管前端静态资源（见 Dockerfile、docker-compose.yml）
 _SERVE_STATIC = os.getenv("EXAM_AGENT_SERVE_STATIC", "").strip() in ("1", "true", "yes")

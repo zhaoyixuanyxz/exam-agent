@@ -34,7 +34,6 @@ _CANONICAL_QTYPE = {
 _MSG_NOT_APPROVED = "只能复刻已审核的内容"
 _MSG_WRONG_KIND = "请从对应的题目或说明发起"
 _MSG_NEED_KP = "请先补考点再复刻"
-_MSG_NEED_APPROACH = "请先把解析补成思路、解答、相关知识点"
 _MSG_MULTI_KP_PRACTICE = "这份卷包含多个考点，请从考点说明整卷重出"
 _MSG_TOO_SIMILAR = "与来源题过于接近，未入库"
 _MSG_GEN_FAILED = "生成失败，未入库"
@@ -79,6 +78,14 @@ def _canonical_qtype(raw: str | None) -> str | None:
 def _has_three_part_outline(outline: str | None) -> bool:
     text = outline or ""
     return all(tag in text for tag in ("【思路】", "【解答】", "【相关知识点】"))
+
+
+def similar_extra_instructions(*, approach: str | None, qtype_lock: str) -> str:
+    no_copy = "禁止照抄原题，必须更换情景与数字。"
+    type_line = f"题型必须保持为：{qtype_lock}。" if qtype_lock else ""
+    if approach:
+        return f"【复刻锁】考法必须是：{approach}。{no_copy}{type_line}"
+    return f"【复刻锁】{no_copy}{type_line}"
 
 
 def _assert_generated_questions(
@@ -216,9 +223,6 @@ def validate_similar(session: Session, user: AppUser, item_id: str, count: int) 
     keys = [k for k in (qa.knowledge_point_keys_json or []) if (k or "").strip()]
     if not keys:
         raise RemixError(_MSG_NEED_KP, 400)
-    approach = extract_approach_text(qa.explanation)
-    if not approach:
-        raise RemixError(_MSG_NEED_APPROACH, 400)
 
 
 def run_similar(
@@ -227,7 +231,7 @@ def run_similar(
     item_id: str,
     count: int,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_similar(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_STRUCTURED)
@@ -238,8 +242,6 @@ def run_similar(
     if not keys:
         raise RemixError(_MSG_NEED_KP, 400)
     approach = extract_approach_text(qa.explanation)
-    if not approach:
-        raise RemixError(_MSG_NEED_APPROACH, 400)
     group = session.get(GovernanceGroup, item.group_id)
     paper = session.get(ExamPaper, group.paper_id) if group else None
     if paper is None:
@@ -252,10 +254,9 @@ def run_similar(
     include_figures = _qa_wants_figures(qa, paper)
     qtype = (qa.qtype or "").strip()
     canon = _canonical_qtype(qtype)
-    extra = (
-        f"【复刻锁】考法必须是：{approach}。"
-        "禁止照抄原题，必须更换情景与数字。"
-        f"题型必须保持为：{canon or qtype}。"
+    extra = similar_extra_instructions(
+        approach=approach,
+        qtype_lock=(canon or qtype),
     )
     practice = generate_practice_set(
         kp_name,
@@ -314,7 +315,7 @@ def run_similar(
             "remix_kind": "similar_question",
             "source_item_id": item_id,
             "source_kind": KIND_STRUCTURED,
-            "approach_text": approach,
+            "approach_text": approach or "",
             "knowledge_point_keys": [kp_key],
             "count": count,
             "difficulty": (qa.difficulty or "medium"),
@@ -346,7 +347,7 @@ def run_explainer_paper(
     difficulty: str,
     include_figures: bool,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_explainer_paper(session, user, item_id)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_KNOWLEDGE)
@@ -461,7 +462,7 @@ def run_practice(
     difficulty: str,
     include_figures: bool,
     job_id: str | None = None,
-) -> str:
+) -> dict:
     validate_practice(session, user, item_id, count)
     item = load_approved_item(session, user, item_id)
     assert_kind(item, KIND_PRACTICE_Q)

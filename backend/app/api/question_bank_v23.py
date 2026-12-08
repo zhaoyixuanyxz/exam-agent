@@ -5,14 +5,13 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Header, Query
-from sqlalchemy import select
-
 from app.api.deps import get_or_ensure_user
-from app.db.models import AppUser, GovernanceGroup, RemixJob
+from app.db.models import AppUser, RemixJob
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import (
     BankItemDTO,
+    BankKnowledgePointBody,
     QuestionAssetDTO,
     QuestionAssetPatchRequest,
     QuestionBankListResponse,
@@ -49,6 +48,8 @@ from app.services.question_bank_query import (
 )
 from app.db.models import QuestionAsset
 from app.services.question_bank_query import load_approved_bank_item
+from app.services import bank_kp_assign
+from app.services.bank_kp_assign import assign_named_knowledge_point
 from app.services.question_patch import apply_question_patch
 
 router = APIRouter(prefix="/api", tags=["question-bank"])
@@ -82,11 +83,11 @@ def _execute_remix(
                 s.commit()
                 return
             if remix_kind == "similar_question":
-                gen_id = run_similar(
+                out = run_similar(
                     s, user, item_id, int(params["count"]), job_id=job_id
                 )
             elif remix_kind == "explainer_paper":
-                gen_id = run_explainer_paper(
+                out = run_explainer_paper(
                     s,
                     user,
                     item_id,
@@ -95,7 +96,7 @@ def _execute_remix(
                     job_id=job_id,
                 )
             elif remix_kind == "knowledge_practice":
-                gen_id = run_practice(
+                out = run_practice(
                     s,
                     user,
                     item_id,
@@ -111,12 +112,9 @@ def _execute_remix(
             if not job_is_running(s, job_id):
                 s.rollback()
                 return
-            grp = s.scalar(
-                select(GovernanceGroup).where(GovernanceGroup.generation_id == gen_id)
-            )
-            if grp is None:
+            if not isinstance(out, dict) or not out.get("questions"):
                 mark_failed(s, job_id, _MSG_GEN_FAILED)
-            elif not mark_succeeded(s, job_id, governance_group_id=grp.id):
+            elif not mark_succeeded(s, job_id, result=out):
                 s.rollback()
                 return
             s.commit()
@@ -296,6 +294,89 @@ def remix_practice(
     return RemixJobDTO(
         job_id=job_id, status="running", governance_group_id=None, message=None
     )
+
+
+def _assert_bank_kp_context(
+    s: Any, *, user: AppUser, item_id: str
+) -> tuple[QuestionAsset, str | None]:
+    item = load_approved_bank_item(s, user=user, item_id=item_id)
+    if item is None or item.kind != KIND_STRUCTURED or not item.question_asset_id:
+        raise HTTPException(404, "未在可用区")
+    qa = s.get(QuestionAsset, item.question_asset_id)
+    if qa is None:
+        raise HTTPException(404, "未在可用区")
+    if (user.role or "") not in ("admin", "researcher"):
+        o = qa.owner_user_id
+        if o and str(o) not in (str(user.id), str(DEFAULT_USER_ID)):
+            raise HTTPException(403, "forbidden")
+    dto = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+    subject = (dto.subject_label if dto else None) or None
+    return qa, subject
+
+
+@router.post("/question-bank/{item_id}/knowledge-point", response_model=BankItemDTO)
+def post_question_knowledge_point(
+    item_id: str,
+    body: BankKnowledgePointBody,
+    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+) -> BankItemDTO:
+    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    generated_name: str | None = None
+    stem: str = ""
+    options: list | None = None
+    subject: str | None = None
+
+    if body.generate:
+        with sync_session() as s:
+            user = get_or_ensure_user(s, uid)
+            qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+            stem = qa.stem or ""
+            options = qa.options_json
+        try:
+            generated_name = bank_kp_assign.default_generate_kp_name(
+                stem=stem, options=options, subject=subject
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        with sync_session() as s:
+            user = get_or_ensure_user(s, uid)
+            qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+            try:
+                assign_named_knowledge_point(
+                    s,
+                    qa=qa,
+                    name=generated_name,
+                    subject=subject,
+                    actor_user_id=uid,
+                    link_raw_key="generated",
+                )
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+            s.commit()
+            out = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+            if out is None:
+                raise HTTPException(404, "未在可用区")
+            return out
+
+    with sync_session() as s:
+        user = get_or_ensure_user(s, uid)
+        qa, subject = _assert_bank_kp_context(s, user=user, item_id=item_id)
+        try:
+            assign_named_knowledge_point(
+                s,
+                qa=qa,
+                name=body.name or "",
+                subject=subject,
+                actor_user_id=uid,
+                link_raw_key="manual",
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        s.commit()
+        out = bank_item_dto_for_approved_item(s, user=user, item_id=item_id)
+        if out is None:
+            raise HTTPException(404, "未在可用区")
+        return out
 
 
 @router.get("/question-bank/{asset_id}", response_model=BankItemDTO)

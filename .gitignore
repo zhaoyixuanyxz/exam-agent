@@ -1,4 +1,5 @@
 data/
+!backend/app/data/resource_directory.json
 *.egg-info/
 frontend/tsconfig.tsbuildinfo
 .env

@@ -52,12 +52,13 @@ def get_job(session: Session, job_id: str) -> RemixJob | None:
     return session.get(RemixJob, job_id)
 
 
-def mark_succeeded(session: Session, job_id: str, *, governance_group_id: str) -> bool:
+def mark_succeeded(session: Session, job_id: str, *, result: dict) -> bool:
     row = session.get(RemixJob, job_id)
     if row is None or row.status != "running":
         return False
     row.status = "succeeded"
-    row.governance_group_id = governance_group_id
+    row.result_json = dict(result)
+    row.governance_group_id = None
     row.message = None
     row.updated_at = datetime.utcnow()
     return True

@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { qtypeHasOptions } from "../utils/structuredForm";
+import { messageFromHttpBody } from "../api/client";
+import { MathText } from "./MathText";
 
 const API = "";
 
@@ -29,7 +32,34 @@ type Props = {
   onAfterSave: () => void;
   onRestructure: () => void;
   busy: boolean;
+  layout?: "pane" | "board";
 };
+
+type PreviewQuestion = { qtype: string; stem: string; options: string[] };
+type PreviewSection = { title: string; questions: PreviewQuestion[] };
+
+function previewSectionsFromParsed(
+  raw: Record<string, unknown> | null | undefined,
+): PreviewSection[] | null {
+  if (!raw || typeof raw !== "object") return null;
+  const sectionsIn = Array.isArray(raw.sections) ? raw.sections : [];
+  if (sectionsIn.length === 0) return null;
+  return sectionsIn.map((s) => {
+    const sec = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+    const qs = Array.isArray(sec.questions) ? sec.questions : [];
+    return {
+      title: String(sec.title ?? ""),
+      questions: qs.map((q) => {
+        const qq = q && typeof q === "object" ? (q as Record<string, unknown>) : {};
+        return {
+          qtype: String(qq.qtype ?? ""),
+          stem: String(qq.stem ?? ""),
+          options: Array.isArray(qq.options) ? qq.options.map((x) => String(x)) : [],
+        };
+      }),
+    };
+  });
+}
 
 export function StructuredResultPanel({
   conversationId,
@@ -38,12 +68,12 @@ export function StructuredResultPanel({
   onAfterSave,
   onRestructure,
   busy,
+  layout = "pane",
 }: Props) {
+  const board = layout === "board";
   const [data, setData] = useState<StructuredPayload | null>(null);
-  const [draft, setDraft] = useState("");
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [singleOkBusy, setSingleOkBusy] = useState(false);
   const [singleOkNote, setSingleOkNote] = useState<string | null>(null);
@@ -51,7 +81,6 @@ export function StructuredResultPanel({
   const load = useCallback(async () => {
     if (!paperId) {
       setData(null);
-      setDraft("");
       return;
     }
     setLoadErr(null);
@@ -66,7 +95,6 @@ export function StructuredResultPanel({
       }
       const j = (await r.json()) as StructuredPayload;
       setData(j);
-      setDraft(JSON.stringify(j.parsed_json ?? {}, null, 2));
     } catch {
       setLoadErr("网络错误");
     }
@@ -75,41 +103,6 @@ export function StructuredResultPanel({
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
-
-  const save = useCallback(async () => {
-    if (!paperId) return;
-    setSaving(true);
-    setSaveErr(null);
-    try {
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = JSON.parse(draft) as Record<string, unknown>;
-      } catch (e) {
-        setSaveErr("JSON 格式不正确");
-        setSaving(false);
-        return;
-      }
-      const r = await fetch(
-        `${API}/api/conversations/${conversationId}/papers/${paperId}/structured`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ parsed_json: parsed }),
-        },
-      );
-      if (!r.ok) {
-        const t = await r.text();
-        setSaveErr(t || "保存失败");
-        return;
-      }
-      await load();
-      onAfterSave();
-    } catch {
-      setSaveErr("网络错误");
-    } finally {
-      setSaving(false);
-    }
-  }, [conversationId, paperId, draft, load, onAfterSave]);
 
   const confirm = useCallback(async () => {
     if (!paperId) return;
@@ -122,7 +115,7 @@ export function StructuredResultPanel({
       );
       if (!r.ok) {
         const t = await r.text();
-        setSaveErr(t || "确认失败");
+        setSaveErr(messageFromHttpBody(t, "确认失败"));
         return;
       }
       await load();
@@ -146,7 +139,7 @@ export function StructuredResultPanel({
       );
       if (!r.ok) {
         const t = await r.text();
-        setSingleOkNote(t || "无法切换为单套模式");
+        setSingleOkNote(messageFromHttpBody(t, "无法切换为单套模式"));
         return;
       }
       setSingleOkNote("已按单套继续，可直接确认结构化。");
@@ -159,21 +152,38 @@ export function StructuredResultPanel({
     }
   }, [conversationId, paperId, load, onAfterSave]);
 
+  const previewSections = useMemo(
+    () => previewSectionsFromParsed(data?.parsed_json),
+    [data?.parsed_json],
+  );
+
   if (!paperId) {
-    return null;
+    return (
+      <p className={`text-sm text-slate-500 ${board ? "" : "flex h-full min-h-0 items-center"}`}>
+        先选一份材料
+      </p>
+    );
   }
 
   if (loadErr) {
     return (
-      <div className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-900">
-        {loadErr}
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-900">
+          {loadErr}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white/90 p-3 shadow-sm">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <div
+      className={
+        board
+          ? "flex flex-col rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm"
+          : "flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 p-3 shadow-sm"
+      }
+    >
+      <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="text-sm font-semibold text-slate-800">结构化结果</div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -187,6 +197,7 @@ export function StructuredResultPanel({
         </div>
       </div>
 
+      <div className={board ? "" : "min-h-0 flex-1 overflow-y-auto"}>
       {data?.summary && (
         <div className="mb-2 grid grid-cols-1 gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2 text-sm sm:grid-cols-2">
           <div>
@@ -297,25 +308,57 @@ export function StructuredResultPanel({
         return null;
       })()}
 
-      <label className="mb-1 block text-xs text-slate-500">structured JSON（高级编辑）</label>
-      <textarea
-        className="mb-2 min-h-[180px] w-full rounded-xl border border-slate-200 bg-white px-2 py-2 font-mono text-xs text-slate-900"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        spellCheck={false}
-      />
+      <p className="mb-2 text-xs text-slate-500">
+        公式显示不对时，点重新结构化再拆一版。
+      </p>
 
-      {saveErr && <p className="mb-2 text-sm text-rose-700">{saveErr}</p>}
+      <div className="space-y-3">
+        {!previewSections ? (
+          <p className="text-sm text-slate-500">还没有结构化结果</p>
+        ) : (
+          (() => {
+            let runningIndex = 0;
+            return previewSections.map((section, si) => {
+              return (
+                <div
+                  key={`section-${si}`}
+                  className="space-y-2 rounded-xl border border-slate-200 p-2"
+                >
+                  <div className="text-sm font-medium text-slate-800">{section.title}</div>
+                  {section.questions.map((q, qi) => {
+                    runningIndex += 1;
+                    const orderLabel = runningIndex;
+                    return (
+                      <div
+                        key={`q-${si}-${qi}`}
+                        className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/50 p-2"
+                      >
+                        <div className="text-xs font-medium text-slate-700">
+                          第 {orderLabel} 题 · {q.qtype}
+                        </div>
+                        <MathText text={q.stem} className="text-sm text-slate-900" />
+                        {qtypeHasOptions(q.qtype) ? (
+                          <ul className="list-inside list-disc space-y-1 text-sm text-slate-800">
+                            {q.options.map((opt, oi) => (
+                              <li key={oi}>
+                                <MathText text={opt} />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            });
+          })()
+        )}
+      </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void save()}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm text-white disabled:opacity-50"
-        >
-          {saving ? "保存中…" : "保存修改"}
-        </button>
+      {saveErr && <p className="mt-2 text-sm text-rose-700">{saveErr}</p>}
+
+      <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
           disabled={
@@ -329,6 +372,7 @@ export function StructuredResultPanel({
         >
           {data?.structured_confirm_status === "confirmed" ? "已确认" : confirming ? "确认中…" : "确认结构化结果"}
         </button>
+      </div>
       </div>
     </div>
   );

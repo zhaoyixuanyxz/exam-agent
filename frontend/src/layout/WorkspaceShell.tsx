@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { Chat, type ChatBootAction } from "../components/Chat";
 import { ConversationSidebar } from "../components/ConversationSidebar";
-import { MultiPaperAnalysisPrototype } from "../components/MultiPaperAnalysisPrototype";
 import { GovernancePage } from "../pages/GovernancePage";
-import { EduPolicyPage } from "../pages/EduPolicyPage";
 import { QuestionBankPage } from "../pages/QuestionBankPage";
+import { ResourceDirectoryPage } from "../pages/ResourceDirectoryPage";
 import { UserGuidePage } from "../pages/UserGuidePage";
 import { useStreamJobs } from "../context/StreamJobsContext";
 
@@ -30,27 +29,17 @@ function replaceUrlWithCid(cid: string) {
 const navItem = (active: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`;
 
-function NavBar() {
+function NavBar({ generatingCount }: { generatingCount: number }) {
   return (
-    <nav className="flex shrink-0 flex-wrap gap-1 border-b border-slate-200/80 bg-white/90 px-2 py-2">
+    <nav className="relative z-[80] flex shrink-0 flex-wrap items-center gap-1 border-b border-slate-200/80 bg-white/90 px-2 py-2">
       <NavLink className={({ isActive }) => navItem(isActive)} to="/workbench" end>
         工作台
-      </NavLink>
-      <NavLink
-        className={({ isActive }) =>
-          isActive
-            ? "rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white"
-            : "rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
-        }
-        to="/multi"
-      >
-        多卷分析
       </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/question-bank">
         题库
       </NavLink>
-      <NavLink className={({ isActive }) => navItem(isActive)} to="/edu-policy">
-        政策
+      <NavLink className={({ isActive }) => navItem(isActive)} to="/resources">
+        资料源
       </NavLink>
       <NavLink className={({ isActive }) => navItem(isActive)} to="/governance">
         治理
@@ -58,6 +47,14 @@ function NavBar() {
       <NavLink className={({ isActive }) => navItem(isActive)} to="/guide" end>
         操作指南
       </NavLink>
+      {generatingCount > 0 ? (
+        <Link
+          to="/workbench"
+          className="ml-auto rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-950"
+        >
+          后台生成中（{generatingCount}）· 可去其他页
+        </Link>
+      ) : null}
     </nav>
   );
 }
@@ -68,7 +65,6 @@ export function WorkspaceShell() {
   const [bootAction, setBootAction] = useState<ChatBootAction | null>(null);
   const { abortJob, generatingIds } = useStreamJobs();
   const loc = useLocation();
-  const navigate = useNavigate();
 
   const bumpSidebar = useCallback(() => {
     setListRefreshKey((k) => k + 1);
@@ -152,11 +148,11 @@ export function WorkspaceShell() {
     );
   }
 
-  const showSidebar = loc.pathname === "/workbench" || loc.pathname === "/multi";
+  const onWorkbench = loc.pathname === "/workbench";
 
   return (
-    <div className="flex min-h-screen">
-      {showSidebar && (
+    <div className="flex h-[100dvh] max-h-[100dvh] overflow-hidden">
+      {onWorkbench && (
         <ConversationSidebar
           activeId={conversationId}
           refreshKey={listRefreshKey}
@@ -166,33 +162,32 @@ export function WorkspaceShell() {
           onDeleted={(id) => void handleDeleted(id)}
           onContinueWorkflow={(id) => triggerWorkflowBoot(id, "continue")}
           onRegenerateLast={(id) => triggerWorkflowBoot(id, "regenerate")}
-          onOpenMultiPaper={() => void navigate("/multi")}
         />
       )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center border-b border-slate-200/80 bg-white/95 px-2 py-1">
+        <div className="relative z-[80] flex shrink-0 items-center border-b border-slate-200/80 bg-white/95 px-2 py-1">
           <Link to="/workbench" className="px-1 text-sm font-medium text-slate-700">
             试卷考点 Agent
           </Link>
         </div>
-        <NavBar />
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <NavBar generatingCount={generatingIds.length} />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            id="exam-workspace-stage"
+            className={onWorkbench ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}
+          >
+            <Chat
+              conversationId={conversationId}
+              bootAction={bootAction}
+              onBootActionConsumed={() => setBootAction(null)}
+              onConversationActivity={bumpSidebar}
+            />
+          </div>
           <Routes>
             <Route path="/" element={<Navigate to="/workbench" replace />} />
-            <Route
-              path="/workbench"
-              element={
-                <Chat
-                  conversationId={conversationId}
-                  bootAction={bootAction}
-                  onBootActionConsumed={() => setBootAction(null)}
-                  onConversationActivity={bumpSidebar}
-                />
-              }
-            />
-            <Route path="/multi" element={<MultiPaperAnalysisPrototype conversationId={conversationId} />} />
+            <Route path="/workbench" element={null} />
             <Route path="/question-bank" element={<QuestionBankPage />} />
-            <Route path="/edu-policy" element={<EduPolicyPage />} />
+            <Route path="/resources" element={<ResourceDirectoryPage />} />
             <Route path="/governance" element={<GovernancePage />} />
             <Route path="/guide" element={<UserGuidePage />} />
             <Route path="*" element={<Navigate to="/workbench" replace />} />

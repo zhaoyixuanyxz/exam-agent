@@ -8,6 +8,7 @@ import {
 import { shouldReloadThreadWhileAgentActive } from "../utils/agentRunPoll";
 import { displayUserMessageContent, textForChatDisplay } from "../utils/chatDisplay";
 import { shouldAutoScrollToBottom, shouldScrollOnStreamTick } from "../utils/chatScroll";
+import { practiceStageReached, structureStageReached } from "../utils/workbenchStage";
 import { AlignmentChoicePanel } from "./AlignmentChoicePanel";
 import { MaterialSelector, type PaperListItem } from "./MaterialSelector";
 import {
@@ -19,7 +20,8 @@ import {
 } from "./PracticeGenerateConfigPanel";
 import { StructuredResultPanel } from "./StructuredResultPanel";
 import { ArtifactCenter } from "./ArtifactCenter";
-import { WorkflowStepper } from "./WorkflowStepper";
+import { WorkbenchStageDrawer } from "./WorkbenchStageDrawer";
+import { WorkflowStepper, type WorkflowStep } from "./WorkflowStepper";
 
 type Bubble = { role: "user" | "assistant"; text: string };
 
@@ -107,6 +109,11 @@ export function Chat({
   const [practiceConfig, setPracticeConfig] = useState<PracticeGenerateConfig>(() => ({
     ...defaultPracticeConfig,
   }));
+  const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
+  const [structureOpen, setStructureOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [materialOpen, setMaterialOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -144,6 +151,9 @@ export function Chat({
     setTargetPaperId(null);
     setV2Tick(0);
     setClientStreamErrorHint(null);
+    setWorkflowSteps([]);
+    setStructureOpen(false);
+    setPracticeOpen(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -168,6 +178,70 @@ export function Chat({
     const p = papers.find((x) => x.id === targetPaperId);
     setPracticeConfig(mergeServerPracticeConfig(p?.last_practice_config ?? null));
   }, [targetPaperId, papers]);
+
+  const handleStepsChange = useCallback((steps: WorkflowStep[]) => {
+    setWorkflowSteps(steps);
+  }, []);
+
+  const targetPaper = papers.find((p) => p.id === targetPaperId) ?? null;
+  const structureReached = structureStageReached(targetPaper, workflowSteps);
+  const practiceReached = practiceStageReached(workflowSteps);
+  const structureAutoRef = useRef(false);
+  const practiceAutoRef = useRef(false);
+
+  const openStructureBoard = useCallback(() => {
+    setFlowOpen(false);
+    setMaterialOpen(false);
+    setPracticeOpen(false);
+    setStructureOpen((v) => !v);
+  }, []);
+
+  const openPracticeBoard = useCallback(() => {
+    setFlowOpen(false);
+    setMaterialOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen((v) => !v);
+  }, []);
+
+  const openFlowBoard = useCallback(() => {
+    setMaterialOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setFlowOpen((v) => !v);
+  }, []);
+
+  const openMaterialBoard = useCallback(() => {
+    setFlowOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setMaterialOpen((v) => !v);
+  }, []);
+
+  useEffect(() => {
+    structureAutoRef.current = false;
+    practiceAutoRef.current = false;
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setFlowOpen(false);
+    setMaterialOpen(false);
+  }, [conversationId, targetPaperId]);
+
+  useEffect(() => {
+    if (!targetPaperId) return;
+    if (structureReached && !structureAutoRef.current) {
+      structureAutoRef.current = true;
+      if (!practiceReached) {
+        setStructureOpen(true);
+        setPracticeOpen(false);
+      }
+    }
+    if (practiceReached && !practiceAutoRef.current) {
+      practiceAutoRef.current = true;
+      structureAutoRef.current = true;
+      setPracticeOpen(false);
+      setStructureOpen(false);
+    }
+  }, [structureReached, practiceReached, targetPaperId]);
 
   useEffect(() => {
     if (!bootAction || bootAction.conversationId !== conversationId) return;
@@ -379,12 +453,12 @@ export function Chat({
     if (streaming) {
       if (!shouldScrollOnStreamTick(now, lastAutoScrollMsRef.current, 400)) return;
       lastAutoScrollMsRef.current = now;
-      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
       return;
     }
     lastAutoScrollMsRef.current = now;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [bubbles, streaming, statusHint]);
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [bubbles, streaming]);
 
   useEffect(() => {
     const err = job.streamError;
@@ -675,8 +749,8 @@ export function Chat({
   ]);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-6 md:pl-2">
-      <header className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/60 bg-white/70 p-4 shadow-sm backdrop-blur">
+    <div className="flex h-full min-h-0 flex-col px-4 py-4 md:pl-2">
+      <header className="mb-3 shrink-0 flex flex-col gap-2 rounded-2xl border border-white/60 bg-white/70 p-4 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 text-slate-700">
           <span className="text-2xl" aria-hidden>
             📚
@@ -686,66 +760,120 @@ export function Chat({
             ✨ 多轮对话
           </span>
         </div>
-        <p className="text-sm text-slate-500">
-          上传 PDF / Word、粘贴 URL 或正文；请在下方选择目标材料、确认结构化结果后再继续对齐与考点分析。切换左侧其他会话时，当前生成可在后台继续；列表中带「生成中」标记。
+        <p className="hidden text-sm text-slate-500 md:block">
+          上传 PDF / Word、粘贴 URL 或正文；确认结构化后再继续对齐与考点分析。切换左侧其他会话时，当前生成可在后台继续。
         </p>
+        <p className="text-xs text-slate-500 md:hidden">上传试卷或直接说话；结构化与练习配置会在对应步骤出现。</p>
       </header>
 
-      <div className="mb-3 flex flex-col gap-3">
-        <WorkflowStepper
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          busy={busy}
-          clientErrorHint={clientStreamErrorHint}
-          onClearClientErrorHint={() => setClientStreamErrorHint(null)}
-          onRetryUpload={handleRetryUpload}
-          onRetryStructure={handleRestructure}
-          onRetryAnalyze={handleRetryAnalyze}
-          onRetryGenerate={handleRetryGenerate}
-          onRetryDownload={handleRetryDownload}
-        />
-        <MaterialSelector
-          conversationId={conversationId}
-          papers={papers}
-          targetPaperId={targetPaperId}
-          onTargetChange={setTargetPaperId}
-          onPapersChanged={() => {
-            void loadPapers();
-            setV2Tick((t) => t + 1);
-          }}
-        />
-        <StructuredResultPanel
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          onAfterSave={() => setV2Tick((t) => t + 1)}
-          onRestructure={handleRestructure}
-          busy={busy}
-        />
-        <AlignmentChoicePanel
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          busy={busy}
-          onSaved={() => setV2Tick((t) => t + 1)}
-        />
-        <PracticeGenerateConfigPanel
-          value={practiceConfig}
-          onChange={setPracticeConfig}
-          disabled={busy}
-        />
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <WorkbenchStageDrawer
+            title="主流程"
+            hint={
+              workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
+              (workflowSteps.some((s) => s.state === "completed") ? "步骤已完成，点开查看" : "点开查看进度")
+            }
+            open={flowOpen}
+            onToggle={openFlowBoard}
+          >
+            <WorkflowStepper
+              conversationId={conversationId}
+              paperId={targetPaperId}
+              refreshKey={v2Tick}
+              busy={busy}
+              clientErrorHint={clientStreamErrorHint}
+              onClearClientErrorHint={() => setClientStreamErrorHint(null)}
+              onRetryUpload={handleRetryUpload}
+              onRetryStructure={handleRestructure}
+              onRetryAnalyze={handleRetryAnalyze}
+              onRetryGenerate={handleRetryGenerate}
+              onRetryDownload={handleRetryDownload}
+              onStepsChange={handleStepsChange}
+              hideTitle
+            />
+          </WorkbenchStageDrawer>
+          <WorkbenchStageDrawer
+            title="当前目标材料"
+            hint={
+              targetPaper
+                ? `${(targetPaper.display_name || "").trim() || "未命名材料"} · ${targetPaper.structured_confirm_status ?? "—"}`
+                : "未选材料"
+            }
+            open={materialOpen}
+            onToggle={openMaterialBoard}
+          >
+            <MaterialSelector
+              conversationId={conversationId}
+              papers={papers}
+              targetPaperId={targetPaperId}
+              onTargetChange={setTargetPaperId}
+              onPapersChanged={() => {
+                void loadPapers();
+                setV2Tick((t) => t + 1);
+              }}
+              hideTitle
+            />
+          </WorkbenchStageDrawer>
+        {(structureReached || practiceReached) && (
+          <>
+            {structureReached ? (
+              <WorkbenchStageDrawer
+                title="结构化结果"
+                hint="确认拆题、对齐后再继续"
+                open={structureOpen}
+                onToggle={openStructureBoard}
+              >
+                <div className="flex flex-col gap-3">
+                  <AlignmentChoicePanel
+                    conversationId={conversationId}
+                    paperId={targetPaperId}
+                    refreshKey={v2Tick}
+                    busy={busy}
+                    onSaved={() => setV2Tick((t) => t + 1)}
+                  />
+                  <StructuredResultPanel
+                    conversationId={conversationId}
+                    paperId={targetPaperId}
+                    refreshKey={v2Tick}
+                    onAfterSave={() => setV2Tick((t) => t + 1)}
+                    onRestructure={handleRestructure}
+                    busy={busy}
+                    layout="board"
+                  />
+                </div>
+              </WorkbenchStageDrawer>
+            ) : null}
+            {practiceReached ? (
+              <WorkbenchStageDrawer
+                title="练习生成配置"
+                hint="出练习前可改题量与题型"
+                open={practiceOpen}
+                onToggle={openPracticeBoard}
+                fill
+              >
+                <PracticeGenerateConfigPanel
+                  value={practiceConfig}
+                  onChange={setPracticeConfig}
+                  disabled={busy}
+                  hideTitle
+                />
+              </WorkbenchStageDrawer>
+            ) : null}
+          </>
+        )}
+        </div>
 
-      <div
-        ref={chatScrollRef}
-        className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
-        onScroll={() => {
-          const el = chatScrollRef.current;
-          if (!el) return;
-          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-      >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div
+            ref={chatScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+            onScroll={() => {
+              const el = chatScrollRef.current;
+              if (!el) return;
+              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+          >
         {bubbles.length === 0 && !streaming && !statusHint && (
           <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
             <p className="mb-2 text-3xl">🎯</p>
@@ -786,18 +914,16 @@ export function Chat({
             )}
           </div>
         )}
-        <div ref={bottomRef} />
-      </div>
+            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
+            <ArtifactCenter
+              items={displayArtifacts}
+              busy={busy}
+              onRegenerateFromArtifact={handleRegenerateFromArtifact}
+              onDeleteArtifact={handleDeleteArtifact}
+            />
 
-      <ArtifactCenter
-        items={displayArtifacts}
-        busy={busy}
-        onRegenerateFromArtifact={handleRegenerateFromArtifact}
-        onDeleteArtifact={handleDeleteArtifact}
-      />
-
-      {splitTarget && (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
+            {splitTarget && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
           <div className="font-medium text-slate-800">
             按页拆分 PDF（目标材料 id：{splitTarget.id.slice(0, 8)}…）
             {(splitTarget.anthology_split_status || "none") !== "none" ? (
@@ -1022,10 +1148,11 @@ export function Chat({
           {uncoveredHint && (
             <p className="mt-1 whitespace-pre-wrap text-amber-900">{uncoveredHint}</p>
           )}
-        </div>
-      )}
+              </div>
+            )}
+          </div>
 
-      <div className="mt-4 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
+          <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
         <div className="flex flex-wrap gap-2 text-xs text-slate-600">
           <label className="flex items-center gap-1">
             <span>🗂️</span>
@@ -1112,6 +1239,8 @@ export function Chat({
           >
             {busy ? "⏳" : "发送 🚀"}
           </button>
+        </div>
+          </div>
         </div>
       </div>
     </div>

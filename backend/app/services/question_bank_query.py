@@ -14,15 +14,18 @@ from app.db.models import (
     ExamPaper,
     GovernanceGroup,
     GovernanceItem,
+    KnowledgePointCanonical,
     QuestionAsset,
     QuestionKnowledgeLink,
+    RemixJob,
 )
 from app.db.v23_ids import DEFAULT_USER_ID
-from app.models.schemas import BankItemDTO, QuestionAssetDTO
+from app.models.schemas import BankItemDTO, BankLatestRemixDTO, QuestionAssetDTO
 from app.services.alignment_save import ALLOWED_SUBJECTS
 from app.services.artifact_url import artifact_download_url
 from app.services.governance_kinds import KIND_STRUCTURED, SOURCE_CHAT, STATUS_APPROVED
 from app.services.remix_knowledge import ordered_knowledge_point_keys
+from app.services.remix_text import extract_approach_text
 
 
 def _dt_iso(t: datetime | None) -> str | None:
@@ -229,6 +232,20 @@ def _siblings_by_group(session: Session, group_ids: list[str]) -> dict[str, list
     return out
 
 
+def _latest_remix_for_item(session: Session, item_id: str) -> BankLatestRemixDTO | None:
+    row = session.scalar(
+        select(RemixJob)
+        .where(RemixJob.source_item_id == item_id, RemixJob.status == "succeeded")
+        .order_by(RemixJob.updated_at.desc())
+    )
+    if row is None or not isinstance(row.result_json, dict):
+        return None
+    data = dict(row.result_json)
+    data["job_id"] = row.id
+    data["remix_kind"] = data.get("remix_kind") or row.remix_kind
+    return BankLatestRemixDTO.model_validate(data)
+
+
 def _artifact_download(session: Session, artifact_id: str | None) -> str:
     if not artifact_id:
         return ""
@@ -266,6 +283,25 @@ def _bank_item_dto(
     preview = (item.preview_text or "").strip()
     if not stem and preview:
         stem = preview[:200]
+    q_keys = (
+        [str(k).strip() for k in (qa.knowledge_point_keys_json or []) if str(k).strip()]
+        if qa is not None
+        else []
+    )
+    q_name = None
+    if qa is not None:
+        lid = session.scalar(
+            select(QuestionKnowledgeLink.knowledge_point_id).where(
+                QuestionKnowledgeLink.question_asset_id == qa.id
+            )
+        )
+        if lid:
+            kpc = session.get(KnowledgePointCanonical, lid)
+            if kpc is not None:
+                q_name = (kpc.name or "").strip() or (kpc.standard_key or "").strip() or None
+        if not q_name and q_keys:
+            q_name = q_keys[0]
+    has_approach = bool(qa is not None and extract_approach_text(qa.explanation))
     return BankItemDTO(
         id=item.id,
         kind=item.kind,
@@ -284,6 +320,10 @@ def _bank_item_dto(
         created_at=_dt_iso(item.created_at),
         group_knowledge_point_key=(group.knowledge_point_key if group else None),
         paper_knowledge_point_keys=ordered_knowledge_point_keys(paper) if paper else [],
+        question_knowledge_point_keys=q_keys,
+        question_knowledge_point_name=q_name,
+        has_similar_approach=has_approach,
+        latest_remix=_latest_remix_for_item(session, item.id),
     )
 
 

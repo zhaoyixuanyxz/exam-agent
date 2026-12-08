@@ -80,9 +80,10 @@ type Props = {
   value: PracticeGenerateConfig;
   onChange: (next: PracticeGenerateConfig) => void;
   disabled?: boolean;
+  hideTitle?: boolean;
 };
 
-export function PracticeGenerateConfigPanel({ value, onChange, disabled }: Props) {
+export function PracticeGenerateConfigPanel({ value, onChange, disabled, hideTitle }: Props) {
   const patch = useCallback(
     (partial: Partial<PracticeGenerateConfig>) => {
       onChange({ ...value, ...partial });
@@ -102,11 +103,13 @@ export function PracticeGenerateConfigPanel({ value, onChange, disabled }: Props
 
   return (
     <div className="rounded-xl border border-violet-100 bg-softlilac/40 p-3 text-xs text-slate-700 shadow-sm">
-      <div className="mb-2 flex items-center gap-2 font-medium text-slate-800">
-        <span aria-hidden>⚙️</span>
-        练习生成配置
-        <span className="font-normal text-slate-500">（随消息提交，服务端与材料绑定）</span>
-      </div>
+      {hideTitle ? null : (
+        <div className="mb-2 flex items-center gap-2 font-medium text-slate-800">
+          <span aria-hidden>⚙️</span>
+          练习生成配置
+          <span className="font-normal text-slate-500">（随消息提交，服务端与材料绑定）</span>
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="flex flex-col gap-0.5">
           <span className="text-[11px] text-slate-500">题量</span>

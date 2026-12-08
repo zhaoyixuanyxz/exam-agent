@@ -13,6 +13,7 @@ services:
       DATA_DIR: /app/data
       EXAM_AGENT_SERVE_STATIC: "1"
       EXAM_AGENT_STATIC_DIR: /app/static
+      KAITI_FONT_PATH: /usr/share/fonts/truetype/wqy/wqy-microhei.ttc
 
 volumes:
   exam-agent-data:

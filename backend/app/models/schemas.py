@@ -1118,11 +1118,11 @@ class ChatStreamEvent(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-# --- V2.2 题目资产与多卷聚合分析（预研包） ---
+# --- V2.2 题目资产 ---
 
 
 class QuestionAssetDTO(BaseModel):
-    """题目资产 API / 分析用 DTO。"""
+    """题目资产 API DTO。"""
 
     id: str
     business_id: str = Field(description="题库业务稳定标识，默认等于 id")
@@ -1155,98 +1155,22 @@ class QuestionAssetDTO(BaseModel):
     updated_at: str | None = None
 
 
-class MultiPaperAnalysisRequest(BaseModel):
-    paper_ids: list[str] = Field(..., min_length=2, description="至少两份材料 id")
-    subject: str | None = Field(default=None, description="可选：仅纳入 alignment 中学科匹配的材料")
-    grade_contains: str | None = Field(
-        default=None,
-        description="可选：年级字符串子串匹配（如 初二），对 grade_min/grade_max 做包含判断",
-    )
-    # V2.3 教研分析：高级筛选
-    created_after: str | None = Field(
-        default=None,
-        description="可选：仅纳入 exam_papers.created_at >= 该 ISO 日期时间的材料",
-    )
-    created_before: str | None = Field(
-        default=None,
-        description="可选：仅纳入 exam_papers.created_at <= 该 ISO 日期时间的材料",
-    )
-    paper_id_subset: list[str] | None = Field(
-        default=None,
-        description="可选：仅分析该 id 列表与 paper_ids 的交集（用于来源范围）",
-    )
-    use_canonical_knowledge_points: bool = Field(
-        default=True,
-        description="为 True 时重复考点/覆盖等优先使用标准考点主数据口径",
-    )
-
-
-class PaperSummaryInAnalysis(BaseModel):
-    paper_id: str
-    display_name: str | None = None
-    structured_title: str = ""
-    structured_version: int = 0
-    question_count: int = 0
-    knowledge_point_count: int = 0
-
-
-class KnowledgeCoveragePaperSlice(BaseModel):
-    paper_id: str
-    display_name: str | None = None
-    knowledge_point_keys: list[str] = Field(default_factory=list)
-    unique_vs_others: list[str] = Field(
-        default_factory=list,
-        description="仅出现在本卷、未出现在其它所选卷中的考点 key",
-    )
-
-
-class KnowledgeCoverageDiff(BaseModel):
-    """考点覆盖：各卷集合与共有考点。"""
-
-    per_paper: list[KnowledgeCoveragePaperSlice] = Field(default_factory=list)
-    common_across_selected: list[str] = Field(default_factory=list)
-
-
-class QuestionTypeCount(BaseModel):
-    qtype: str
-    count: int
-
-
-class QuestionTypeDistributionSlice(BaseModel):
-    paper_id: str
-    display_name: str | None = None
-    counts: list[QuestionTypeCount] = Field(default_factory=list)
-
-
-class RepeatedKnowledgePoint(BaseModel):
-    knowledge_point_key: str
-    name: str = ""
-    paper_count: int = Field(description="所选卷中有多少份卷包含该考点")
-    total_question_hits: int = Field(description="跨卷题目行上该考点出现次数之和")
-
-
-class ChapterHintCount(BaseModel):
-    hint: str
-    count: int
-
-
-class ChapterDistributionSlice(BaseModel):
-    paper_id: str
-    display_name: str | None = None
-    chapters: list[ChapterHintCount] = Field(default_factory=list)
-
-
-class MultiPaperAnalysisResponse(BaseModel):
-    conversation_id: str
-    paper_summaries: list[PaperSummaryInAnalysis] = Field(default_factory=list)
-    knowledge_coverage_diff: KnowledgeCoverageDiff
-    question_type_distribution: list[QuestionTypeDistributionSlice] = Field(default_factory=list)
-    repeated_knowledge_points: list[RepeatedKnowledgePoint] = Field(default_factory=list)
-    chapter_distribution: list[ChapterDistributionSlice] = Field(default_factory=list)
-    notes: list[str] = Field(default_factory=list, description="如无考点分析 JSON 等时的提示")
-
-
 # --- V2.3 题库 / 题单 / 治理 / 组织 ---
+
+
+class BankRemixQuestionDTO(BaseModel):
+    qtype: str = ""
+    stem: str = ""
+    options: list = Field(default_factory=list)
+    answer_outline: str = ""
+
+
+class BankLatestRemixDTO(BaseModel):
+    job_id: str
+    remix_kind: str = ""
+    questions: list[BankRemixQuestionDTO] = Field(default_factory=list)
+    practice_download_url: str = ""
+    answer_download_url: str = ""
 
 
 class BankItemDTO(BaseModel):
@@ -1269,6 +1193,10 @@ class BankItemDTO(BaseModel):
     created_at: str | None = None
     group_knowledge_point_key: str | None = None
     paper_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_keys: list[str] = Field(default_factory=list)
+    question_knowledge_point_name: str | None = None
+    has_similar_approach: bool = False
+    latest_remix: BankLatestRemixDTO | None = None
 
 
 class QuestionBankListResponse(BaseModel):
@@ -1371,6 +1299,11 @@ class CompilePaperResponse(BaseModel):
     message: str = ""
 
 
+class BankKnowledgePointBody(BaseModel):
+    generate: bool = False
+    name: str | None = None
+
+
 class QuestionAssetPatchRequest(BaseModel):
     qtype: str | None = None
     knowledge_point_ids: list[str] | None = None
@@ -1440,26 +1373,17 @@ class GovernanceRejectBody(BaseModel):
     reason: str = ""
 
 
-class EduPolicyItemDTO(BaseModel):
-    source_id: str
-    source_name: str
+class ResourceDirectoryItemDTO(BaseModel):
+    id: str
+    kind: str
     title: str
-    published_at: datetime
-    canonical_url: str
-    exam_shift: str | None = None
-    item_mix: str | None = None
-    tutoring_focus: str | None = None
-    hints_status: str
+    site_name: str
+    landing_url: str
+    stages: list[str]
+    subjects: list[str]
+    needs_login: bool
+    note: str = ""
 
 
-class EduPolicySourceDTO(BaseModel):
-    source_id: str
-    name: str
-    listing_url: str
-
-
-class EduPolicyListResponse(BaseModel):
-    items: list[EduPolicyItemDTO] = Field(default_factory=list)
-    last_success_at: datetime | None = None
-    sources: list[EduPolicySourceDTO] = Field(default_factory=list)
-    source_status: dict[str, str] = Field(default_factory=dict)
+class ResourceDirectoryListResponse(BaseModel):
+    items: list[ResourceDirectoryItemDTO] = Field(default_factory=list)
