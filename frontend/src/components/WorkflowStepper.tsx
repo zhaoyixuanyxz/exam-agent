@@ -19,6 +19,7 @@ type Props = {
   onRetryGenerate: () => void;
   onRetryDownload: () => void;
   onStepsChange?: (steps: WorkflowStep[]) => void;
+  hideTitle?: boolean;
 };
 
 const stateLabel: Record<string, string> = {
@@ -80,6 +81,7 @@ export function WorkflowStepper({
   onRetryGenerate,
   onRetryDownload,
   onStepsChange,
+  hideTitle = false,
 }: Props) {
   const { getJob } = useStreamJobs();
   const [steps, setSteps] = useState<WorkflowStep[]>([]);
@@ -155,12 +157,14 @@ export function WorkflowStepper({
 
   return (
     <div className="rounded-xl border border-slate-200/80 bg-white/80 p-2 shadow-sm md:p-3">
+      {(!hideTitle || agentActive) && (
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 md:mb-2">
-        <div className="text-xs font-semibold text-slate-800 md:text-sm">主流程</div>
+        {hideTitle ? null : <div className="text-xs font-semibold text-slate-800 md:text-sm">主流程</div>}
         {agentActive && (
-          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] text-violet-800">助手处理中</span>
+          <span className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-[11px] text-violet-800">助手处理中</span>
         )}
       </div>
+      )}
       {(clientErrorHint || liveStreamError) && (
         <div className="mb-2 flex flex-col gap-1 rounded-lg border border-amber-200 bg-amber-50/90 px-2 py-1.5 text-xs text-amber-950">
           <span>若上一轮未成功，可点对应步骤的「重试」。</span>

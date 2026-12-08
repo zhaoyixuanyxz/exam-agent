@@ -20,6 +20,10 @@ describe("Chat workbench chat-first layout", () => {
     assert.match(src, /practiceStageReached/);
     assert.match(src, /openStructureBoard/);
     assert.match(src, /openPracticeBoard/);
+    assert.match(src, /openFlowBoard/);
+    assert.match(src, /openMaterialBoard/);
+    assert.match(src, /title="主流程"/);
+    assert.match(src, /title="当前目标材料"/);
     assert.match(src, /layout="board"/);
     assert.match(src, /fill/);
   });

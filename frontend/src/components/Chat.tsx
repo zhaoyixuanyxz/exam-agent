@@ -112,6 +112,8 @@ export function Chat({
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
   const [structureOpen, setStructureOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [materialOpen, setMaterialOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -188,13 +190,31 @@ export function Chat({
   const practiceAutoRef = useRef(false);
 
   const openStructureBoard = useCallback(() => {
+    setFlowOpen(false);
+    setMaterialOpen(false);
     setPracticeOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
   const openPracticeBoard = useCallback(() => {
+    setFlowOpen(false);
+    setMaterialOpen(false);
     setStructureOpen(false);
     setPracticeOpen((v) => !v);
+  }, []);
+
+  const openFlowBoard = useCallback(() => {
+    setMaterialOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setFlowOpen((v) => !v);
+  }, []);
+
+  const openMaterialBoard = useCallback(() => {
+    setFlowOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setMaterialOpen((v) => !v);
   }, []);
 
   useEffect(() => {
@@ -202,6 +222,8 @@ export function Chat({
     practiceAutoRef.current = false;
     setStructureOpen(false);
     setPracticeOpen(false);
+    setFlowOpen(false);
+    setMaterialOpen(false);
   }, [conversationId, targetPaperId]);
 
   useEffect(() => {
@@ -744,36 +766,57 @@ export function Chat({
         <p className="text-xs text-slate-500 md:hidden">上传试卷或直接说话；结构化与练习配置会在对应步骤出现。</p>
       </header>
 
-      <div className="mb-3 shrink-0 flex flex-col gap-3">
-        <WorkflowStepper
-          conversationId={conversationId}
-          paperId={targetPaperId}
-          refreshKey={v2Tick}
-          busy={busy}
-          clientErrorHint={clientStreamErrorHint}
-          onClearClientErrorHint={() => setClientStreamErrorHint(null)}
-          onRetryUpload={handleRetryUpload}
-          onRetryStructure={handleRestructure}
-          onRetryAnalyze={handleRetryAnalyze}
-          onRetryGenerate={handleRetryGenerate}
-          onRetryDownload={handleRetryDownload}
-          onStepsChange={handleStepsChange}
-        />
-        <MaterialSelector
-          conversationId={conversationId}
-          papers={papers}
-          targetPaperId={targetPaperId}
-          onTargetChange={setTargetPaperId}
-          onPapersChanged={() => {
-            void loadPapers();
-            setV2Tick((t) => t + 1);
-          }}
-        />
-      </div>
-
       <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <WorkbenchStageDrawer
+            title="主流程"
+            hint={
+              workflowSteps.find((s) => s.state === "in_progress" || s.state === "pending_confirm")?.name ??
+              (workflowSteps.some((s) => s.state === "completed") ? "步骤已完成，点开查看" : "点开查看进度")
+            }
+            open={flowOpen}
+            onToggle={openFlowBoard}
+          >
+            <WorkflowStepper
+              conversationId={conversationId}
+              paperId={targetPaperId}
+              refreshKey={v2Tick}
+              busy={busy}
+              clientErrorHint={clientStreamErrorHint}
+              onClearClientErrorHint={() => setClientStreamErrorHint(null)}
+              onRetryUpload={handleRetryUpload}
+              onRetryStructure={handleRestructure}
+              onRetryAnalyze={handleRetryAnalyze}
+              onRetryGenerate={handleRetryGenerate}
+              onRetryDownload={handleRetryDownload}
+              onStepsChange={handleStepsChange}
+              hideTitle
+            />
+          </WorkbenchStageDrawer>
+          <WorkbenchStageDrawer
+            title="当前目标材料"
+            hint={
+              targetPaper
+                ? `${(targetPaper.display_name || "").trim() || "未命名材料"} · ${targetPaper.structured_confirm_status ?? "—"}`
+                : "未选材料"
+            }
+            open={materialOpen}
+            onToggle={openMaterialBoard}
+          >
+            <MaterialSelector
+              conversationId={conversationId}
+              papers={papers}
+              targetPaperId={targetPaperId}
+              onTargetChange={setTargetPaperId}
+              onPapersChanged={() => {
+                void loadPapers();
+                setV2Tick((t) => t + 1);
+              }}
+              hideTitle
+            />
+          </WorkbenchStageDrawer>
         {(structureReached || practiceReached) && (
-          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+          <>
             {structureReached ? (
               <WorkbenchStageDrawer
                 title="结构化结果"
@@ -817,8 +860,9 @@ export function Chat({
                 />
               </WorkbenchStageDrawer>
             ) : null}
-          </div>
+          </>
         )}
+        </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div
