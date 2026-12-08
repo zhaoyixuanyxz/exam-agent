@@ -32,6 +32,7 @@ type Props = {
   onAfterSave: () => void;
   onRestructure: () => void;
   busy: boolean;
+  layout?: "pane" | "board";
 };
 
 type PreviewQuestion = { qtype: string; stem: string; options: string[] };
@@ -67,7 +68,9 @@ export function StructuredResultPanel({
   onAfterSave,
   onRestructure,
   busy,
+  layout = "pane",
 }: Props) {
+  const board = layout === "board";
   const [data, setData] = useState<StructuredPayload | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
@@ -156,7 +159,7 @@ export function StructuredResultPanel({
 
   if (!paperId) {
     return (
-      <p className="flex h-full min-h-0 items-center text-sm text-slate-500">
+      <p className={`text-sm text-slate-500 ${board ? "" : "flex h-full min-h-0 items-center"}`}>
         先选一份材料
       </p>
     );
@@ -173,7 +176,13 @@ export function StructuredResultPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 p-3 shadow-sm">
+    <div
+      className={
+        board
+          ? "flex flex-col rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm"
+          : "flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 p-3 shadow-sm"
+      }
+    >
       <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="text-sm font-semibold text-slate-800">结构化结果</div>
         <div className="flex flex-wrap gap-2">
@@ -188,7 +197,7 @@ export function StructuredResultPanel({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={board ? "" : "min-h-0 flex-1 overflow-y-auto"}>
       {data?.summary && (
         <div className="mb-2 grid grid-cols-1 gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2 text-sm sm:grid-cols-2">
           <div>

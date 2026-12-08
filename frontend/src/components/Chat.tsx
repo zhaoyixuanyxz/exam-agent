@@ -184,17 +184,42 @@ export function Chat({
   const targetPaper = papers.find((p) => p.id === targetPaperId) ?? null;
   const structureReached = structureStageReached(targetPaper, workflowSteps);
   const practiceReached = practiceStageReached(workflowSteps);
-  const structureExpanded = structureReached && structureOpen;
-  const practiceExpanded = practiceReached && practiceOpen;
-  const anyStageOpen = structureExpanded || practiceExpanded;
+  const structureAutoRef = useRef(false);
+  const practiceAutoRef = useRef(false);
+
+  const openStructureBoard = useCallback(() => {
+    setPracticeOpen(false);
+    setStructureOpen((v) => !v);
+  }, []);
+
+  const openPracticeBoard = useCallback(() => {
+    setStructureOpen(false);
+    setPracticeOpen((v) => !v);
+  }, []);
 
   useEffect(() => {
-    setStructureOpen(structureReached);
-  }, [structureReached, targetPaperId]);
+    structureAutoRef.current = false;
+    practiceAutoRef.current = false;
+    setStructureOpen(false);
+    setPracticeOpen(false);
+  }, [conversationId, targetPaperId]);
 
   useEffect(() => {
-    setPracticeOpen(practiceReached);
-  }, [practiceReached, targetPaperId]);
+    if (!targetPaperId) return;
+    if (structureReached && !structureAutoRef.current) {
+      structureAutoRef.current = true;
+      if (!practiceReached) {
+        setStructureOpen(true);
+        setPracticeOpen(false);
+      }
+    }
+    if (practiceReached && !practiceAutoRef.current) {
+      practiceAutoRef.current = true;
+      structureAutoRef.current = true;
+      setPracticeOpen(true);
+      setStructureOpen(false);
+    }
+  }, [structureReached, practiceReached, targetPaperId]);
 
   useEffect(() => {
     if (!bootAction || bootAction.conversationId !== conversationId) return;
@@ -746,24 +771,17 @@ export function Chat({
         />
       </div>
 
-      <div className={`flex min-h-0 flex-1 flex-col gap-3 ${anyStageOpen ? "md:flex-row" : ""}`}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
         {(structureReached || practiceReached) && (
-          <div
-            className={`flex min-h-0 flex-col gap-2 ${
-              anyStageOpen
-                ? "max-md:shrink-0 md:h-full md:w-[min(22rem,38%)] md:shrink-0"
-                : "sm:flex-row"
-            }`}
-          >
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
             {structureReached ? (
-              <div className={structureExpanded ? "flex min-h-0 flex-col md:flex-1" : "min-w-0 flex-1"}>
               <WorkbenchStageDrawer
                 title="结构化结果"
-                hint={structureOpen ? undefined : "确认拆题后再继续"}
+                hint="确认拆题、对齐后再继续"
                 open={structureOpen}
-                onToggle={() => setStructureOpen((v) => !v)}
+                onToggle={openStructureBoard}
               >
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto rounded-xl bg-white max-md:max-h-[min(38vh,16rem)]">
+                <div className="flex flex-col gap-3">
                   <AlignmentChoicePanel
                     conversationId={conversationId}
                     paperId={targetPaperId}
@@ -771,38 +789,33 @@ export function Chat({
                     busy={busy}
                     onSaved={() => setV2Tick((t) => t + 1)}
                   />
-                  <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <StructuredResultPanel
-                      conversationId={conversationId}
-                      paperId={targetPaperId}
-                      refreshKey={v2Tick}
-                      onAfterSave={() => setV2Tick((t) => t + 1)}
-                      onRestructure={handleRestructure}
-                      busy={busy}
-                    />
-                  </div>
+                  <StructuredResultPanel
+                    conversationId={conversationId}
+                    paperId={targetPaperId}
+                    refreshKey={v2Tick}
+                    onAfterSave={() => setV2Tick((t) => t + 1)}
+                    onRestructure={handleRestructure}
+                    busy={busy}
+                    layout="board"
+                  />
                 </div>
               </WorkbenchStageDrawer>
-              </div>
             ) : null}
             {practiceReached ? (
-              <div className={structureExpanded ? "shrink-0" : "min-w-0 flex-1"}>
-                <WorkbenchStageDrawer
-                  title="练习生成配置"
-                  hint={practiceOpen ? "随消息提交" : "出练习前可改题量与题型"}
-                  open={practiceOpen}
-                  onToggle={() => setPracticeOpen((v) => !v)}
-                >
-                  <div className="max-md:max-h-[min(32vh,14rem)] max-md:overflow-y-auto">
-                    <PracticeGenerateConfigPanel
-                      value={practiceConfig}
-                      onChange={setPracticeConfig}
-                      disabled={busy}
-                      hideTitle
-                    />
-                  </div>
-                </WorkbenchStageDrawer>
-              </div>
+              <WorkbenchStageDrawer
+                title="练习生成配置"
+                hint="出练习前可改题量与题型"
+                open={practiceOpen}
+                onToggle={openPracticeBoard}
+                fill
+              >
+                <PracticeGenerateConfigPanel
+                  value={practiceConfig}
+                  onChange={setPracticeConfig}
+                  disabled={busy}
+                  hideTitle
+                />
+              </WorkbenchStageDrawer>
             ) : null}
           </div>
         )}

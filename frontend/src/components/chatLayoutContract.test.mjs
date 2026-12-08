@@ -18,8 +18,10 @@ describe("Chat workbench chat-first layout", () => {
   it("gates structured and practice drawers on stage helpers", () => {
     assert.match(src, /structureStageReached/);
     assert.match(src, /practiceStageReached/);
-    assert.match(src, /structureReached && structureOpen/);
-    assert.match(src, /practiceReached && practiceOpen/);
+    assert.match(src, /openStructureBoard/);
+    assert.match(src, /openPracticeBoard/);
+    assert.match(src, /layout="board"/);
+    assert.match(src, /fill/);
   });
 
   it("keeps artifact and split UI inside the chat scroller above the composer", () => {
@@ -46,9 +48,7 @@ describe("Chat workbench chat-first layout", () => {
     const panels = src.match(/<StructuredResultPanel/g);
     assert.equal(panels?.length, 1);
     assert.match(src, /ref=\{chatScrollRef\}/);
-    assert.match(src, /max-md:max-h-\[min\(38vh,16rem\)\]/);
-    assert.match(src, /overflow-x-hidden overflow-y-auto/);
-    assert.match(src, /max-md:shrink-0/);
+    assert.doesNotMatch(src, /md:grid-cols-2/);
   });
 });
 
@@ -58,9 +58,12 @@ describe("WorkbenchStageDrawer toggle control", () => {
     "utf8",
   );
 
-  it("exposes a dedicated expand/collapse button", () => {
-    assert.match(drawer, /<button[\s\S]*aria-expanded=\{open\}/);
-    assert.match(drawer, /\{open \? "收起" : "展开"\}/);
-    assert.match(drawer, /rounded-md border border-slate-300/);
+  it("opens a closeable bulletin-board dialog", () => {
+    assert.match(drawer, /createPortal/);
+    assert.match(drawer, /role="dialog"/);
+    assert.match(drawer, /关闭/);
+    assert.match(drawer, /\{open \? "查看中" : "展开"\}/);
+    assert.match(drawer, /fill/);
+    assert.match(drawer, /h-full min-h-0 w-full/);
   });
 });
