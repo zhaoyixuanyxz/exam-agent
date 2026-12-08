@@ -13,6 +13,8 @@ type Props = {
   fill?: boolean;
   /** 只出弹窗，短条由外层自己排 */
   hideBar?: boolean;
+  /** 不弹窗，短条下方就地展开 */
+  inline?: boolean;
 };
 
 function stageHost(): HTMLElement | null {
@@ -28,6 +30,7 @@ export function WorkbenchStageDrawer({
   children,
   fill = false,
   hideBar = false,
+  inline = false,
 }: Props) {
   useEffect(() => {
     if (!open) return;
@@ -51,10 +54,23 @@ export function WorkbenchStageDrawer({
         onClick={onToggle}
         className="ml-auto shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
       >
-        {open ? "查看中" : "展开"}
+        {open ? (inline ? "收起" : "查看中") : "展开"}
       </button>
     </div>
   );
+
+  if (inline) {
+    return (
+      <section className="min-w-0 shrink-0">
+        {bar}
+        {open ? (
+          <div className="mt-1 max-h-[min(40vh,22rem)] overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white p-3 text-xs">
+            {children}
+          </div>
+        ) : null}
+      </section>
+    );
+  }
 
   const host = open ? stageHost() : null;
   const board =

@@ -122,7 +122,9 @@ export function UserGuidePage() {
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
                   <td className="px-3 py-2 font-medium text-slate-800">按页拆分</td>
-                  <td className="px-3 py-2 text-slate-600">有 PDF 时出现。合订本可按页拆成多套，再选一套继续</td>
+                  <td className="px-3 py-2 text-slate-600">
+                    有 PDF 时出现在聊天区和输入框之间，就地展开/收起。合订本可按页拆成多套
+                  </td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-white">
                   <td className="px-3 py-2 font-medium text-slate-800">阶段工作</td>
@@ -229,7 +231,7 @@ export function UserGuidePage() {
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
               <span className="font-medium text-slate-800">场景 B：合订本要拆成几套再做</span>
               <p className="mt-1.5 text-sm text-slate-600">
-                上传 PDF → 展开「按页拆分」→ 标合订本、填页码、拆分 → 再确认其中一套。
+                上传 PDF → 在聊天下方展开「按页拆分」→ 标合订本、填页码、拆分 → 再确认其中一套。
               </p>
             </li>
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
