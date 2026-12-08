@@ -36,6 +36,7 @@ type Props = {
   busy: boolean;
   onRegenerateFromArtifact: (art: StreamArtifact) => void;
   onDeleteArtifact: (art: StreamArtifact) => void;
+  hideTitle?: boolean;
 };
 
 export function ArtifactCenter({
@@ -43,6 +44,7 @@ export function ArtifactCenter({
   busy,
   onRegenerateFromArtifact,
   onDeleteArtifact,
+  hideTitle = false,
 }: Props) {
   const grouped = useMemo(() => {
     const m = new Map<string, StreamArtifact[]>();
@@ -57,11 +59,13 @@ export function ArtifactCenter({
   if (items.length === 0) return null;
 
   return (
-    <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50/80 p-3 text-sm text-amber-950">
-      <div className="mb-2 flex items-center gap-2 font-medium">
-        <span aria-hidden>📦</span>
-        产物中心
-      </div>
+    <div className="text-sm text-amber-950">
+      {hideTitle ? null : (
+        <div className="mb-2 flex items-center gap-2 font-medium">
+          <span aria-hidden>📦</span>
+          产物中心
+        </div>
+      )}
       <div className="flex flex-col gap-3">
         {grouped.map(({ category, list }) => (
           <div key={category}>

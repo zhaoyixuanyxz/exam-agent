@@ -113,6 +113,7 @@ export function Chat({
   const [structureOpen, setStructureOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [artifactOpen, setArtifactOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -153,6 +154,7 @@ export function Chat({
     setWorkflowSteps([]);
     setStructureOpen(false);
     setPracticeOpen(false);
+    setArtifactOpen(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -191,19 +193,29 @@ export function Chat({
   const openStructureBoard = useCallback(() => {
     setSetupOpen(false);
     setPracticeOpen(false);
+    setArtifactOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
   const openPracticeBoard = useCallback(() => {
     setSetupOpen(false);
     setStructureOpen(false);
+    setArtifactOpen(false);
     setPracticeOpen((v) => !v);
   }, []);
 
   const openSetupBoard = useCallback(() => {
     setStructureOpen(false);
     setPracticeOpen(false);
+    setArtifactOpen(false);
     setSetupOpen((v) => !v);
+  }, []);
+
+  const openArtifactBoard = useCallback(() => {
+    setSetupOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setArtifactOpen((v) => !v);
   }, []);
 
   useEffect(() => {
@@ -212,6 +224,7 @@ export function Chat({
     setStructureOpen(false);
     setPracticeOpen(false);
     setSetupOpen(false);
+    setArtifactOpen(false);
   }, [conversationId, targetPaperId]);
 
   useEffect(() => {
@@ -737,24 +750,8 @@ export function Chat({
   ]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col px-4 py-4 md:pl-2">
-      <header className="mb-3 shrink-0 flex flex-col gap-2 rounded-2xl border border-white/60 bg-white/70 p-4 shadow-sm backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2 text-slate-700">
-          <span className="text-2xl" aria-hidden>
-            📚
-          </span>
-          <h1 className="text-lg font-semibold tracking-tight">试卷考点拆解助手</h1>
-          <span className="rounded-full bg-softmint/80 px-2 py-0.5 text-xs text-emerald-800">
-            ✨ 多轮对话
-          </span>
-        </div>
-        <p className="hidden text-sm text-slate-500 md:block">
-          上传 PDF / Word、粘贴 URL 或正文；确认结构化后再继续对齐与考点分析。切换左侧其他会话时，当前生成可在后台继续。
-        </p>
-        <p className="text-xs text-slate-500 md:hidden">上传试卷或直接说话；结构化与练习配置会在对应步骤出现。</p>
-      </header>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col px-3 py-2 md:pl-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex shrink-0 flex-col gap-2">
           <WorkbenchStageDrawer
             title="主流程与材料"
@@ -878,6 +875,22 @@ export function Chat({
               />
             </WorkbenchStageDrawer>
           ) : null}
+          {displayArtifacts.length > 0 ? (
+            <WorkbenchStageDrawer
+              title="产物中心"
+              hint={`${displayArtifacts.length} 份文件`}
+              open={artifactOpen}
+              onToggle={openArtifactBoard}
+            >
+              <ArtifactCenter
+                items={displayArtifacts}
+                busy={busy}
+                onRegenerateFromArtifact={handleRegenerateFromArtifact}
+                onDeleteArtifact={handleDeleteArtifact}
+                hideTitle
+              />
+            </WorkbenchStageDrawer>
+          ) : null}
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
@@ -931,12 +944,6 @@ export function Chat({
           </div>
         )}
             <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
-            <ArtifactCenter
-              items={displayArtifacts}
-              busy={busy}
-              onRegenerateFromArtifact={handleRegenerateFromArtifact}
-              onDeleteArtifact={handleDeleteArtifact}
-            />
 
             {splitTarget && (
               <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
