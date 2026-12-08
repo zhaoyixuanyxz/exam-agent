@@ -20,10 +20,10 @@ describe("Chat workbench chat-first layout", () => {
     assert.match(src, /practiceStageReached/);
     assert.match(src, /openStructureBoard/);
     assert.match(src, /openPracticeBoard/);
-    assert.match(src, /openFlowBoard/);
-    assert.match(src, /openMaterialBoard/);
-    assert.match(src, /title="主流程"/);
-    assert.match(src, /title="当前目标材料"/);
+    assert.match(src, /openSetupBoard/);
+    assert.match(src, /title="主流程与材料"/);
+    assert.match(src, /阶段工作/);
+    assert.match(src, /hideBar/);
     assert.match(src, /layout="board"/);
     assert.match(src, /fill/);
   });
@@ -68,6 +68,7 @@ describe("WorkbenchStageDrawer toggle control", () => {
     assert.match(drawer, /role="dialog"/);
     assert.match(drawer, /关闭/);
     assert.match(drawer, /\{open \? "查看中" : "展开"\}/);
+    assert.match(drawer, /hideBar/);
     assert.match(drawer, /fill/);
     assert.match(drawer, /h-full min-h-0 w-full/);
     assert.match(drawer, /exam-workspace-stage/);

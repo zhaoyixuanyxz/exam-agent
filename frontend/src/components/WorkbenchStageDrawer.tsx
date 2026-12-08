@@ -11,6 +11,8 @@ type Props = {
   children: ReactNode;
   /** 铺满工作台内容区；默认是居中纸卡 */
   fill?: boolean;
+  /** 只出弹窗，短条由外层自己排 */
+  hideBar?: boolean;
 };
 
 function stageHost(): HTMLElement | null {
@@ -18,7 +20,15 @@ function stageHost(): HTMLElement | null {
   return document.getElementById(WORKSPACE_STAGE_HOST_ID) ?? document.body;
 }
 
-export function WorkbenchStageDrawer({ title, hint, open, onToggle, children, fill = false }: Props) {
+export function WorkbenchStageDrawer({
+  title,
+  hint,
+  open,
+  onToggle,
+  children,
+  fill = false,
+  hideBar = false,
+}: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -96,6 +106,8 @@ export function WorkbenchStageDrawer({ title, hint, open, onToggle, children, fi
           host,
         )
       : null;
+
+  if (hideBar) return board;
 
   return (
     <section className="min-w-0 flex-1">
