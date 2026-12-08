@@ -30,9 +30,10 @@ describe("workspace stays usable while generating", () => {
 
   it("does not open the mobile sidebar by default or paint every token on phones", () => {
     assert.match(sidebar, /useState\(false\)/);
-    assert.match(jobs, /coarsePointer/);
-    assert.match(jobs, /eventsSinceYield >= 8/);
-    assert.match(jobs, /shouldPaintStreamTokens/);
+    assert.match(jobs, /isStreamTokenLine/);
+    assert.match(jobs, /shouldYieldStreamSlice/);
+    assert.match(jobs, /setTimeout/);
+    assert.match(jobs, /streaming: ""/);
   });
 
   it("installs a CJK font in the deploy image", () => {

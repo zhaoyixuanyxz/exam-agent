@@ -8,26 +8,16 @@ import {
   type ReactNode,
 } from "react";
 
-import { textForChatDisplay } from "../utils/chatDisplay";
 import {
-  clipStreamingDisplay,
+  isStreamTokenLine,
   shouldFlushStreamUi,
-  shouldPaintStreamTokens,
+  shouldYieldStreamSlice,
 } from "../utils/streamUiThrottle";
 
-function isCoarsePointer(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(pointer: coarse)").matches;
-}
-
 function yieldToBrowser(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => resolve());
-      return;
-    }
-    setTimeout(resolve, 0);
-  });
+  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (sched && typeof sched.yield === "function") return sched.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const API = "";
@@ -156,56 +146,34 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
       }));
 
       (async () => {
-        let assistant = "";
         let failed = false;
-        let lastTokenUiFlush = 0;
-        let pendingTokenFlush = false;
-        let pendingStatus = "";
-        let eventsSinceYield = 0;
-        const coarse = isCoarsePointer();
-        const flushStreamingUi = (force = false) => {
+        let lastUiFlush = 0;
+        let pendingStatus = "正在生成，页面可继续点；完成后回工作台看结果";
+        let sawPaperId: string | null = null;
+        const waitHint = "正在生成，页面可继续点；完成后回工作台看结果";
+        const flushStatus = (force = false) => {
           const hidden =
             typeof document !== "undefined" && typeof document.hidden === "boolean"
               ? document.hidden
               : false;
           const now = Date.now();
-          if (
-            !shouldFlushStreamUi(now, lastTokenUiFlush, {
-              force,
-              hidden,
-              coarsePointer: coarse,
-            })
-          ) {
-            pendingTokenFlush = true;
-            return;
-          }
-          lastTokenUiFlush = now;
-          pendingTokenFlush = false;
-          const status = pendingStatus;
-          const display = shouldPaintStreamTokens(coarse)
-            ? clipStreamingDisplay(textForChatDisplay(assistant))
-            : "";
+          if (!shouldFlushStreamUi(now, lastUiFlush, { force, hidden })) return;
+          lastUiFlush = now;
+          const status = pendingStatus || waitHint;
           setJobs((prev) => {
             const cur = prev[conversationId] ?? emptyJob();
             if (!cur.busy) return prev;
+            if (cur.statusHint === status && cur.streaming === "") return prev;
             return {
               ...prev,
               [conversationId]: {
                 ...cur,
-                statusHint: status || (coarse ? "正在生成，可去其他页，完成后回工作台看结果" : ""),
-                streaming: display,
+                statusHint: status,
+                streaming: "",
               },
             };
           });
         };
-        const onVisibility = () => {
-          if (typeof document === "undefined" || document.hidden) return;
-          if (!assistant) return;
-          flushStreamingUi(true);
-        };
-        if (typeof document !== "undefined") {
-          document.addEventListener("visibilitychange", onVisibility);
-        }
         try {
           const res = await fetch(`${API}/api/chat/stream`, {
             method: "POST",
@@ -219,6 +187,7 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
           const dec = new TextDecoder();
           let buf = "";
           if (!reader) throw new Error("无响应流");
+          flushStatus(true);
           while (true) {
             const { done, value } = await reader.read();
             if (signal.aborted) break;
@@ -226,35 +195,41 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
             buf += dec.decode(value, { stream: true });
             const parts = buf.split("\n\n");
             buf = parts.pop() || "";
+            let sliceStart = performance.now();
             for (const block of parts) {
               if (signal.aborted) break;
               const line = block.startsWith("data: ") ? block.slice(6) : block;
               if (!line.trim()) continue;
+              if (isStreamTokenLine(line)) {
+                if (shouldYieldStreamSlice(sliceStart, performance.now())) {
+                  await yieldToBrowser();
+                  sliceStart = performance.now();
+                }
+                continue;
+              }
               let ev: { event?: string; data?: Record<string, unknown> };
               try {
                 ev = JSON.parse(line);
               } catch {
                 continue;
               }
-              eventsSinceYield += 1;
               if (ev.event === "meta" && ev.data?.paper_id != null) {
                 const pid = String(ev.data.paper_id);
-                setJobs((prev) => {
-                  const cur = prev[conversationId] ?? emptyJob();
-                  if (!cur.busy) return prev;
-                  return {
-                    ...prev,
-                    [conversationId]: { ...cur, streamPaperId: pid },
-                  };
-                });
+                if (pid !== sawPaperId) {
+                  sawPaperId = pid;
+                  setJobs((prev) => {
+                    const cur = prev[conversationId] ?? emptyJob();
+                    if (!cur.busy) return prev;
+                    return {
+                      ...prev,
+                      [conversationId]: { ...cur, streamPaperId: pid },
+                    };
+                  });
+                }
               }
               if (ev.event === "status" && ev.data?.message) {
                 pendingStatus = String(ev.data.message);
-                flushStreamingUi(false);
-              }
-              if (ev.event === "token" && ev.data?.t) {
-                assistant += String(ev.data.t);
-                flushStreamingUi(false);
+                flushStatus(false);
               }
               if (ev.event === "artifacts" && ev.data?.items) {
                 setJobs((prev) => {
@@ -270,18 +245,16 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
                 });
               }
               if (ev.event === "error" && ev.data?.message) {
-                assistant += `\n⚠️ ${ev.data.message}`;
-                flushStreamingUi(true);
+                pendingStatus = String(ev.data.message);
+                flushStatus(true);
               }
-              // 隧道一次吐出大量 SSE 时让出主线程，避免「页面无响应」。
-              if (eventsSinceYield >= 8) {
-                eventsSinceYield = 0;
+              if (shouldYieldStreamSlice(sliceStart, performance.now())) {
                 await yieldToBrowser();
-                if (pendingTokenFlush) flushStreamingUi(false);
+                sliceStart = performance.now();
               }
             }
+            await yieldToBrowser();
           }
-          if (pendingTokenFlush || assistant) flushStreamingUi(true);
         } catch (e) {
           if (!signal.aborted && !isAbortError(e)) {
             failed = true;
@@ -301,9 +274,6 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
             });
           }
         } finally {
-          if (typeof document !== "undefined") {
-            document.removeEventListener("visibilitychange", onVisibility);
-          }
           controllersRef.current.delete(conversationId);
           if (failed) return;
           if (signal.aborted) {
