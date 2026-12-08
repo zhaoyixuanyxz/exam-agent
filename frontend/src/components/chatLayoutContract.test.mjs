@@ -28,13 +28,14 @@ describe("Chat workbench chat-first layout", () => {
     assert.match(src, /openSplitBoard/);
     assert.match(src, /title="产物中心"/);
     assert.match(src, /title="按页拆分"/);
+    assert.match(src, /\sinline\b/);
     assert.doesNotMatch(src, /openPracticeBoard/);
     assert.doesNotMatch(src, /试卷考点拆解助手/);
     assert.doesNotMatch(src, /✨ 多轮对话/);
     assert.match(src, /layout="board"/);
   });
 
-  it("keeps artifacts and split UI in stage drawers outside the chat scroller", () => {
+  it("keeps artifacts in stage drawers and page-split between chat and composer", () => {
     const composerMarker =
       "shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80";
     const scrollStart = src.indexOf("ref={chatScrollRef}");
@@ -42,7 +43,7 @@ describe("Chat workbench chat-first layout", () => {
     assert.ok(scrollStart >= 0 && composerStart > scrollStart);
     const chatColumnScroll = src.slice(scrollStart, composerStart);
     assert.doesNotMatch(chatColumnScroll, /<ArtifactCenter/);
-    assert.doesNotMatch(chatColumnScroll, /按页拆分/);
+    assert.match(chatColumnScroll, /按页拆分/);
     assert.ok(chatColumnScroll.includes("overflow-y-auto"));
     assert.match(src, /<ArtifactCenter/);
     const chromeStart = src.indexOf('title="主流程与材料"');
@@ -50,7 +51,8 @@ describe("Chat workbench chat-first layout", () => {
     const splitIdx = src.indexOf('title="按页拆分"');
     const stageIdx = src.indexOf("阶段工作");
     assert.ok(chromeStart >= 0 && artifactIdx > chromeStart && artifactIdx < scrollStart);
-    assert.ok(splitIdx > chromeStart && splitIdx < stageIdx && stageIdx < artifactIdx);
+    assert.ok(stageIdx > chromeStart && stageIdx < scrollStart);
+    assert.ok(splitIdx > scrollStart && splitIdx < composerStart);
   });
 
   it("scrolls the bottom sentinel with block end (not default start)", () => {
@@ -77,8 +79,10 @@ describe("WorkbenchStageDrawer toggle control", () => {
     assert.match(drawer, /createPortal/);
     assert.match(drawer, /role="dialog"/);
     assert.match(drawer, /关闭/);
-    assert.match(drawer, /\{open \? "查看中" : "展开"\}/);
+    assert.match(drawer, /查看中/);
+    assert.match(drawer, /收起/);
     assert.match(drawer, /hideBar/);
+    assert.match(drawer, /inline/);
     assert.match(drawer, /fill/);
     assert.match(drawer, /h-full min-h-0 w-full/);
     assert.match(drawer, /exam-workspace-stage/);

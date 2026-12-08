@@ -193,28 +193,22 @@ export function Chat({
   const openStructureBoard = useCallback(() => {
     setSetupOpen(false);
     setArtifactOpen(false);
-    setSplitOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
   const openSetupBoard = useCallback(() => {
     setStructureOpen(false);
     setArtifactOpen(false);
-    setSplitOpen(false);
     setSetupOpen((v) => !v);
   }, []);
 
   const openArtifactBoard = useCallback(() => {
     setSetupOpen(false);
     setStructureOpen(false);
-    setSplitOpen(false);
     setArtifactOpen((v) => !v);
   }, []);
 
   const openSplitBoard = useCallback(() => {
-    setSetupOpen(false);
-    setStructureOpen(false);
-    setArtifactOpen(false);
     setSplitOpen((v) => !v);
   }, []);
 
@@ -803,6 +797,123 @@ export function Chat({
               />
             </div>
           </WorkbenchStageDrawer>
+
+
+          {structureReached ? (
+            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm md:min-h-10 md:px-3 md:py-2">
+              <span className="shrink-0 text-xs font-medium text-slate-800 md:text-sm">阶段工作</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">结构化结果</span>
+              <button
+                type="button"
+                aria-expanded={structureOpen}
+                aria-label={`${structureOpen ? "收起" : "展开"}结构化结果`}
+                onClick={openStructureBoard}
+                className="ml-auto shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
+              >
+                {structureOpen ? "查看中" : "展开"}
+              </button>
+            </div>
+          ) : null}
+          {structureReached ? (
+            <WorkbenchStageDrawer
+              title="结构化结果"
+              hint="确认拆题、对齐后再继续"
+              open={structureOpen}
+              onToggle={openStructureBoard}
+              hideBar
+            >
+              <div className="flex flex-col gap-3">
+                <AlignmentChoicePanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  busy={busy}
+                  onSaved={() => setV2Tick((t) => t + 1)}
+                />
+                <StructuredResultPanel
+                  conversationId={conversationId}
+                  paperId={targetPaperId}
+                  refreshKey={v2Tick}
+                  onAfterSave={() => setV2Tick((t) => t + 1)}
+                  onRestructure={handleRestructure}
+                  busy={busy}
+                  layout="board"
+                />
+              </div>
+            </WorkbenchStageDrawer>
+          ) : null}
+          {displayArtifacts.length > 0 ? (
+            <WorkbenchStageDrawer
+              title="产物中心"
+              hint={`${displayArtifacts.length} 份文件`}
+              open={artifactOpen}
+              onToggle={openArtifactBoard}
+            >
+              <ArtifactCenter
+                items={displayArtifacts}
+                busy={busy}
+                onRegenerateFromArtifact={handleRegenerateFromArtifact}
+                onDeleteArtifact={handleDeleteArtifact}
+                hideTitle
+              />
+            </WorkbenchStageDrawer>
+          ) : null}
+
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div
+            ref={chatScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+            onScroll={() => {
+              const el = chatScrollRef.current;
+              if (!el) return;
+              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+          >
+        {bubbles.length === 0 && !streaming && !statusHint && (
+          <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
+            <p className="mb-2 text-3xl">🎯</p>
+            <p className="text-sm">
+              你好！我是朱老师的试卷小助手 🌿 试试上传一份试卷，或者说一下年级和科目～
+            </p>
+          </div>
+        )}
+        {bubbles.map((m, i) => (
+          <div
+            key={i}
+            className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
+              m.role === "user"
+                ? "ml-auto bg-gradient-to-br from-sky-100 to-indigo-50 text-slate-800"
+                : "mr-auto border border-slate-100 bg-white text-slate-800"
+            }`}
+          >
+            {m.role === "assistant" && (
+              <span className="mr-1 text-base" aria-hidden>
+                🤖
+              </span>
+            )}
+            <span className="whitespace-pre-wrap">{m.text}</span>
+          </div>
+        ))}
+        {(statusHint || streaming) && (
+          <div className="mr-auto max-w-[92%] rounded-2xl border border-violet-100 bg-softlilac/50 px-4 py-3 text-sm text-slate-800">
+            {statusHint && (
+              <p className="mb-2 text-xs text-violet-700/90">{statusHint}</p>
+            )}
+            {streaming && (
+              <>
+                <span className="mr-1" aria-hidden>
+                  ✍️
+                </span>
+                <span className="whitespace-pre-wrap">{streaming}</span>
+              </>
+            )}
+          </div>
+        )}
+            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
+          </div>
+
           {splitTarget ? (
             <WorkbenchStageDrawer
               title="按页拆分"
@@ -813,6 +924,7 @@ export function Chat({
               }
               open={splitOpen}
               onToggle={openSplitBoard}
+              inline
             >
               <div className="text-xs text-slate-600">
           <div className="font-medium text-slate-800">
@@ -1042,121 +1154,6 @@ export function Chat({
               </div>
             </WorkbenchStageDrawer>
           ) : null}
-
-          {structureReached ? (
-            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm md:min-h-10 md:px-3 md:py-2">
-              <span className="shrink-0 text-xs font-medium text-slate-800 md:text-sm">阶段工作</span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">结构化结果</span>
-              <button
-                type="button"
-                aria-expanded={structureOpen}
-                aria-label={`${structureOpen ? "收起" : "展开"}结构化结果`}
-                onClick={openStructureBoard}
-                className="ml-auto shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100 md:px-2.5 md:text-xs"
-              >
-                {structureOpen ? "查看中" : "展开"}
-              </button>
-            </div>
-          ) : null}
-          {structureReached ? (
-            <WorkbenchStageDrawer
-              title="结构化结果"
-              hint="确认拆题、对齐后再继续"
-              open={structureOpen}
-              onToggle={openStructureBoard}
-              hideBar
-            >
-              <div className="flex flex-col gap-3">
-                <AlignmentChoicePanel
-                  conversationId={conversationId}
-                  paperId={targetPaperId}
-                  refreshKey={v2Tick}
-                  busy={busy}
-                  onSaved={() => setV2Tick((t) => t + 1)}
-                />
-                <StructuredResultPanel
-                  conversationId={conversationId}
-                  paperId={targetPaperId}
-                  refreshKey={v2Tick}
-                  onAfterSave={() => setV2Tick((t) => t + 1)}
-                  onRestructure={handleRestructure}
-                  busy={busy}
-                  layout="board"
-                />
-              </div>
-            </WorkbenchStageDrawer>
-          ) : null}
-          {displayArtifacts.length > 0 ? (
-            <WorkbenchStageDrawer
-              title="产物中心"
-              hint={`${displayArtifacts.length} 份文件`}
-              open={artifactOpen}
-              onToggle={openArtifactBoard}
-            >
-              <ArtifactCenter
-                items={displayArtifacts}
-                busy={busy}
-                onRegenerateFromArtifact={handleRegenerateFromArtifact}
-                onDeleteArtifact={handleDeleteArtifact}
-                hideTitle
-              />
-            </WorkbenchStageDrawer>
-          ) : null}
-
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div
-            ref={chatScrollRef}
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
-            onScroll={() => {
-              const el = chatScrollRef.current;
-              if (!el) return;
-              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-            }}
-          >
-        {bubbles.length === 0 && !streaming && !statusHint && (
-          <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
-            <p className="mb-2 text-3xl">🎯</p>
-            <p className="text-sm">
-              你好！我是朱老师的试卷小助手 🌿 试试上传一份试卷，或者说一下年级和科目～
-            </p>
-          </div>
-        )}
-        {bubbles.map((m, i) => (
-          <div
-            key={i}
-            className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
-              m.role === "user"
-                ? "ml-auto bg-gradient-to-br from-sky-100 to-indigo-50 text-slate-800"
-                : "mr-auto border border-slate-100 bg-white text-slate-800"
-            }`}
-          >
-            {m.role === "assistant" && (
-              <span className="mr-1 text-base" aria-hidden>
-                🤖
-              </span>
-            )}
-            <span className="whitespace-pre-wrap">{m.text}</span>
-          </div>
-        ))}
-        {(statusHint || streaming) && (
-          <div className="mr-auto max-w-[92%] rounded-2xl border border-violet-100 bg-softlilac/50 px-4 py-3 text-sm text-slate-800">
-            {statusHint && (
-              <p className="mb-2 text-xs text-violet-700/90">{statusHint}</p>
-            )}
-            {streaming && (
-              <>
-                <span className="mr-1" aria-hidden>
-                  ✍️
-                </span>
-                <span className="whitespace-pre-wrap">{streaming}</span>
-              </>
-            )}
-          </div>
-        )}
-            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
-          </div>
 
           <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
         <div className="flex flex-wrap gap-2 text-xs text-slate-600">
