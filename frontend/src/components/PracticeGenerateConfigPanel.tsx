@@ -106,7 +106,7 @@ export function PracticeGenerateConfigPanel({ value, onChange, disabled, hideTit
       {hideTitle ? null : (
         <div className="mb-2 flex items-center gap-2 font-medium text-slate-800">
           <span aria-hidden>⚙️</span>
-          练习生成配置
+          练习生成偏好
           <span className="font-normal text-slate-500">（随消息提交，服务端与材料绑定）</span>
         </div>
       )}
