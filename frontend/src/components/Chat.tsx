@@ -733,10 +733,22 @@ export function Chat({
               disabled={busy}
             />
           </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:h-[min(70vh,32rem)] md:h-full">
+            <StructuredResultPanel
+              conversationId={conversationId}
+              paperId={targetPaperId}
+              refreshKey={v2Tick}
+              onAfterSave={() => setV2Tick((t) => t + 1)}
+              onRestructure={handleRestructure}
+              busy={busy}
+            />
+          </div>
+        </div>
 
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <div
             ref={chatScrollRef}
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner max-md:h-[min(70vh,32rem)] md:h-full"
             onScroll={() => {
               const el = chatScrollRef.current;
               if (!el) return;
@@ -1110,17 +1122,6 @@ export function Chat({
           </button>
         </div>
           </div>
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden max-md:h-[min(70vh,32rem)] md:h-full">
-          <StructuredResultPanel
-            conversationId={conversationId}
-            paperId={targetPaperId}
-            refreshKey={v2Tick}
-            onAfterSave={() => setV2Tick((t) => t + 1)}
-            onRestructure={handleRestructure}
-            busy={busy}
-          />
         </div>
       </div>
     </div>
