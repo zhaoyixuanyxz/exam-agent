@@ -98,25 +98,83 @@ export function UserGuidePage() {
           </div>
         </section>
 
+        <section className={card} aria-labelledby="ug-section-layout">
+          <h3 id="ug-section-layout" className={h3}>
+            2. 工作台怎么看（现在的界面）
+          </h3>
+          <p className="mt-3 leading-relaxed">
+            中间最大一块永远是<Em>聊天记录</Em>。上面几条短条默认收着，点「展开」才弹出公告栏，关了还是聊天。手机和电脑都不会把对话顶没。
+          </p>
+          <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80">
+            <table className="w-full min-w-[480px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/95">
+                  <th className="px-3 py-2.5 font-medium text-slate-600">短条</th>
+                  <th className="px-3 py-2.5 font-medium text-slate-600">点开能干什么</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2 font-medium text-slate-800">主流程与材料</td>
+                  <td className="px-3 py-2 text-slate-600">
+                    三样一起看：<Em>主流程</Em>、<Em>当前目标材料</Em>、<Em>练习生成偏好</Em>（题量、题型等）
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
+                  <td className="px-3 py-2 font-medium text-slate-800">按页拆分</td>
+                  <td className="px-3 py-2 text-slate-600">有 PDF 时出现。合订本可按页拆成多套，再选一套继续</td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2 font-medium text-slate-800">阶段工作</td>
+                  <td className="px-3 py-2 text-slate-600">
+                    结构化出结果后出现，只展开<Em>结构化结果</Em>：核对拆题、对齐、确认
+                  </td>
+                </tr>
+                <tr className="bg-slate-50/50">
+                  <td className="px-3 py-2 font-medium text-slate-800">产物中心</td>
+                  <td className="px-3 py-2 text-slate-600">已有生成文件时出现：考点说明、练习卷、答案</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 leading-relaxed">
+            手机：左上角 ☰ 打开会话列表。列表从顶栏和 Tab
+            <Em>下面</Em>
+            往下铺，不会盖住「工作台 / 题库 / …」。点中一条后列表收起，聊天完整露出来。电脑：会话列表在左边一直在。
+          </p>
+          <p className="mt-2 leading-relaxed">
+            底部输入区可选 PDF / Word / 链接 / 粘贴正文。切换会话时，没做完的生成可在后台继续（列表里标「生成中」）。
+          </p>
+        </section>
+
         <section className={`${card} space-y-4`} aria-labelledby="ug-section-2">
           <h3 id="ug-section-2" className={h3}>
-            2. 推荐主流程（第一次用，按这个来最顺）
+            3. 推荐主流程（第一次用，按这个来最顺）
           </h3>
 
           <div className="space-y-1.5">
             <h4 className={h4Step}>第 1 步：一定从「工作台」开始</h4>
             <ol className="ml-4 list-decimal space-y-1.5 marker:text-slate-400">
-              <li>打开页面后，左边（若显示）是<Em>会话列表</Em>，相当于「这一趟备课 / 这一批活」的文件夹。</li>
               <li>
-                上传或选中材料（试卷）→ 等 <Em>结构化</Em> 出结果 → 点<Em>确认结构化</Em>（名字可能略有不同，以界面为准）。
+                换会话：电脑点左边列表；手机点 ☰，点一条后列表会收起。
+              </li>
+              <li>
+                底部上传或粘贴试卷 → 看短条「主流程与材料」里的进度。
+              </li>
+              <li>
+                「阶段工作」出现后，展开<Em>结构化结果</Em> → 核对 → <Em>确认结构化</Em>。
               </li>
               <li>
                 <Em>只有确认成功，系统才认可「这道题正式进库」</Em>
                 ，后面「题库」才有真数据可玩。
               </li>
+              <li>
+                出练习前可在「主流程与材料」里改<Em>练习生成偏好</Em>；生成文件在「产物中心」下载。
+              </li>
             </ol>
             <div className={tipsBox}>
-              <span className="font-medium text-violet-800/90">大白话</span>：没在工作台点「确认」，等于菜还没切好，后面货架没东西。
+              <span className="font-medium text-violet-800/90">大白话</span>
+              ：没在结构化结果里点「确认」，等于菜还没切好，后面货架没东西。聊天一直在，短条用完就关。
             </div>
           </div>
 
@@ -147,17 +205,37 @@ export function UserGuidePage() {
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <h4 className={h4Step}>第 4 步：「资料源」（可选）</h4>
+            <p className="leading-relaxed">
+              打开 <Link to="/resources" className={link}>「资料源」</Link>
+              ，按类型、学段、学科筛选外链目录；点开跳转对方网站。本页不镜像试题。
+            </p>
+          </div>
+
         </section>
 
         <section className={card} aria-labelledby="ug-section-3">
           <h3 id="ug-section-3" className={h3}>
-            3. 最短路径
+            4. 最短路径
           </h3>
           <ul className="mt-3 space-y-2.5 text-slate-600">
             <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
               <span className="font-medium text-slate-800">场景 A：我只想把这套卷子变成题、能搜到</span>
               <p className="mt-1.5 text-sm text-slate-600">
-                工作台上传 → 结构化 → <Em>确认</Em> → 去 <Link to="/question-bank" className={link}>「题库」</Link> 搜一搜。
+                工作台上传 → 展开阶段工作，<Em>确认</Em>结构化 → 去 <Link to="/question-bank" className={link}>「题库」</Link> 搜一搜。
+              </p>
+            </li>
+            <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
+              <span className="font-medium text-slate-800">场景 B：合订本要拆成几套再做</span>
+              <p className="mt-1.5 text-sm text-slate-600">
+                上传 PDF → 展开「按页拆分」→ 标合订本、填页码、拆分 → 再确认其中一套。
+              </p>
+            </li>
+            <li className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
+              <span className="font-medium text-slate-800">场景 C：出练习卷</span>
+              <p className="mt-1.5 text-sm text-slate-600">
+                确认并分析完考点 → 在「主流程与材料」里改练习生成偏好 → 聊天里出练习 → 「产物中心」下载。
               </p>
             </li>
           </ul>
@@ -165,7 +243,7 @@ export function UserGuidePage() {
 
         <section className={card} aria-labelledby="ug-section-4">
           <h3 id="ug-section-4" className={h3}>
-            4. 常见问题（一看就懂）
+            5. 常见问题（一看就懂）
           </h3>
           <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full min-w-[520px] border-collapse text-left text-xs">
@@ -181,8 +259,20 @@ export function UserGuidePage() {
                   <td className="px-3 py-2 align-top font-medium text-slate-800">题库是空的，或很冷清</td>
                   <td className="px-3 py-2 align-top text-slate-500">还没「确认」结构化，或没做过几套卷</td>
                   <td className="px-3 py-2 align-top text-slate-600">
-                    回 <Link to="/workbench" className={link}>工作台</Link> 把材料确认；多确认几份就有积累
+                    回 <Link to="/workbench" className={link}>工作台</Link>，展开阶段工作把材料确认
                   </td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
+                  <td className="px-3 py-2 align-top font-medium text-slate-800">手机上看不见聊天 / 列表挡住 Tab</td>
+                  <td className="px-3 py-2 align-top text-slate-500">列表从屏幕顶上盖下来，或短条全展开</td>
+                  <td className="px-3 py-2 align-top text-slate-600">
+                    列表应在 Tab 下方；点一条会话后会收起。短条用完就关
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-100 bg-white">
+                  <td className="px-3 py-2 align-top font-medium text-slate-800">找不到练习题量设置</td>
+                  <td className="px-3 py-2 align-top text-slate-500">不在「阶段工作」里</td>
+                  <td className="px-3 py-2 align-top text-slate-600">展开「主流程与材料」，最下面是练习生成偏好</td>
                 </tr>
                 <tr className="border-b border-slate-100 bg-slate-50/50">
                   <td className="px-3 py-2 align-top font-medium text-slate-800">治理里没有题</td>
@@ -202,7 +292,7 @@ export function UserGuidePage() {
         </section>
 
         <p className="px-1 text-center text-xs text-slate-500">
-          文档版本：与 V2.3 产品化（工作台 / 题库 / 治理 / 资料源外链目录）配套；面向老师备课，以实际界面为准。
+          文档版本：与工作台「聊天为主、短条弹窗」布局配套；面向老师备课，以实际界面为准。
         </p>
       </div>
     </div>

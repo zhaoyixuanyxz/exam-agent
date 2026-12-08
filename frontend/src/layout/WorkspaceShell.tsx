@@ -65,10 +65,15 @@ export function WorkspaceShell() {
   const [bootAction, setBootAction] = useState<ChatBootAction | null>(null);
   const { abortJob, generatingIds } = useStreamJobs();
   const loc = useLocation();
+  const [listOpen, setListOpen] = useState(false);
 
   const bumpSidebar = useCallback(() => {
     setListRefreshKey((k) => k + 1);
   }, []);
+
+  useEffect(() => {
+    if (loc.pathname !== "/workbench") setListOpen(false);
+  }, [loc.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,26 +157,43 @@ export function WorkspaceShell() {
 
   return (
     <div className="flex h-[100dvh] max-h-[100dvh] overflow-hidden">
-      {onWorkbench && (
-        <ConversationSidebar
-          activeId={conversationId}
-          refreshKey={listRefreshKey}
-          generatingIds={generatingIds}
-          onSelect={setConversationId}
-          onNewChat={handleNewChat}
-          onDeleted={(id) => void handleDeleted(id)}
-          onContinueWorkflow={(id) => triggerWorkflowBoot(id, "continue")}
-          onRegenerateLast={(id) => triggerWorkflowBoot(id, "regenerate")}
-        />
-      )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="relative z-[80] flex shrink-0 items-center border-b border-slate-200/80 bg-white/95 px-2 py-1">
+        <div className="relative z-[80] flex shrink-0 items-center gap-1 border-b border-slate-200/80 bg-white/95 px-2 py-1">
+          {onWorkbench ? (
+            <button
+              type="button"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-lg md:hidden"
+              onClick={() => setListOpen((o) => !o)}
+              aria-expanded={listOpen}
+              aria-label={listOpen ? "收起对话列表" : "展开对话列表"}
+            >
+              {listOpen ? "◀" : "☰"}
+            </button>
+          ) : null}
           <Link to="/workbench" className="px-1 text-sm font-medium text-slate-700">
             试卷考点 Agent
           </Link>
         </div>
         <NavBar generatingCount={generatingIds.length} />
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {onWorkbench ? (
+            <ConversationSidebar
+              activeId={conversationId}
+              refreshKey={listRefreshKey}
+              generatingIds={generatingIds}
+              onSelect={(id) => {
+                setConversationId(id);
+                setListOpen(false);
+              }}
+              onNewChat={handleNewChat}
+              onDeleted={(id) => void handleDeleted(id)}
+              onContinueWorkflow={(id) => triggerWorkflowBoot(id, "continue")}
+              onRegenerateLast={(id) => triggerWorkflowBoot(id, "regenerate")}
+              mobileOpen={listOpen}
+              onMobileOpenChange={setListOpen}
+            />
+          ) : null}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div
             id="exam-workspace-stage"
             className={onWorkbench ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}
@@ -192,6 +214,7 @@ export function WorkspaceShell() {
             <Route path="/guide" element={<UserGuidePage />} />
             <Route path="*" element={<Navigate to="/workbench" replace />} />
           </Routes>
+          </div>
         </div>
       </main>
     </div>

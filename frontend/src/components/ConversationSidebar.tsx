@@ -34,6 +34,9 @@ type Props = {
   onContinueWorkflow?: (id: string) => void;
   /** 同会话：重试练习生成 */
   onRegenerateLast?: (id: string) => void;
+  /** 手机端由外壳顶栏控制开关，列表从导航下方往下铺 */
+  mobileOpen: boolean;
+  onMobileOpenChange: (open: boolean) => void;
 };
 
 function lastArtifactShort(cat: string | null | undefined): string {
@@ -79,10 +82,14 @@ export function ConversationSidebar({
   onDeleted,
   onContinueWorkflow,
   onRegenerateLast,
+  mobileOpen,
+  onMobileOpenChange,
 }: Props) {
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
+  const open = mobileOpen;
+  const setOpen = onMobileOpenChange;
+  const activeItemRef = useRef<HTMLLIElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renameDialog, setRenameDialog] = useState<{ id: string; value: string } | null>(null);
@@ -131,6 +138,11 @@ export function ConversationSidebar({
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    activeItemRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open, activeId, items]);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -216,25 +228,19 @@ export function ConversationSidebar({
 
   return (
     <>
-      <button
-        type="button"
-        className="fixed left-3 top-3 z-[90] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white/90 text-lg shadow-md backdrop-blur md:hidden"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label={open ? "收起对话列表" : "展开对话列表"}
-      >
-        {open ? "◀" : "☰"}
-      </button>
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-[min(100%,280px)] flex-col border-r border-slate-200/80 bg-white/85 shadow-lg backdrop-blur transition-transform duration-200 md:static md:z-0 md:w-72 md:translate-x-0 md:shadow-none ${
+        className={`absolute inset-y-0 left-0 z-30 flex w-[min(100%,280px)] flex-col border-r border-slate-200/80 bg-white/95 shadow-lg backdrop-blur transition-transform duration-200 md:static md:z-0 md:w-72 md:translate-x-0 md:shadow-none ${
           open ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="flex flex-col gap-2 border-b border-slate-100 p-3 pt-14 md:pt-3">
+        <div className="flex flex-col gap-2 border-b border-slate-100 p-3">
           <button
             type="button"
             className="rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 px-3 py-2.5 text-sm font-medium text-white shadow-md transition hover:opacity-95"
-            onClick={() => void onNewChat()}
+            onClick={() => {
+              void onNewChat();
+              setOpen(false);
+            }}
           >
             ＋ 新对话
           </button>
@@ -272,7 +278,7 @@ export function ConversationSidebar({
               const generating = generatingIds.includes(c.id);
               const customTitle = (c.title || "").trim();
               return (
-                <li key={c.id}>
+                <li key={c.id} ref={active ? activeItemRef : undefined} className="scroll-my-2">
                   <div
                     className={`group flex rounded-xl border transition ${
                       active
@@ -289,7 +295,11 @@ export function ConversationSidebar({
                       type="button"
                       className="min-w-0 flex-1 px-3 py-2.5 text-left text-sm"
                       title="右键可重命名"
-                      onClick={() => {
+                      onClick={(e) => {
+                        (e.currentTarget.closest("li") as HTMLElement | null)?.scrollIntoView({
+                          block: "nearest",
+                          inline: "nearest",
+                        });
                         onSelect(c.id);
                         setOpen(false);
                       }}
@@ -366,7 +376,7 @@ export function ConversationSidebar({
       {open && (
         <button
           type="button"
-          className="fixed inset-0 z-20 bg-slate-900/20 md:hidden"
+          className="absolute inset-0 z-20 bg-slate-900/20 md:hidden"
           aria-label="关闭侧边栏"
           onClick={() => setOpen(false)}
         />
