@@ -114,6 +114,7 @@ export function Chat({
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [artifactOpen, setArtifactOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -155,6 +156,7 @@ export function Chat({
     setStructureOpen(false);
     setPracticeOpen(false);
     setArtifactOpen(false);
+    setSplitOpen(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -194,6 +196,7 @@ export function Chat({
     setSetupOpen(false);
     setPracticeOpen(false);
     setArtifactOpen(false);
+    setSplitOpen(false);
     setStructureOpen((v) => !v);
   }, []);
 
@@ -201,6 +204,7 @@ export function Chat({
     setSetupOpen(false);
     setStructureOpen(false);
     setArtifactOpen(false);
+    setSplitOpen(false);
     setPracticeOpen((v) => !v);
   }, []);
 
@@ -208,6 +212,7 @@ export function Chat({
     setStructureOpen(false);
     setPracticeOpen(false);
     setArtifactOpen(false);
+    setSplitOpen(false);
     setSetupOpen((v) => !v);
   }, []);
 
@@ -215,7 +220,16 @@ export function Chat({
     setSetupOpen(false);
     setStructureOpen(false);
     setPracticeOpen(false);
+    setSplitOpen(false);
     setArtifactOpen((v) => !v);
+  }, []);
+
+  const openSplitBoard = useCallback(() => {
+    setSetupOpen(false);
+    setStructureOpen(false);
+    setPracticeOpen(false);
+    setArtifactOpen(false);
+    setSplitOpen((v) => !v);
   }, []);
 
   useEffect(() => {
@@ -225,6 +239,7 @@ export function Chat({
     setPracticeOpen(false);
     setSetupOpen(false);
     setArtifactOpen(false);
+    setSplitOpen(false);
   }, [conversationId, targetPaperId]);
 
   useEffect(() => {
@@ -891,64 +906,20 @@ export function Chat({
               />
             </WorkbenchStageDrawer>
           ) : null}
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div
-            ref={chatScrollRef}
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
-            onScroll={() => {
-              const el = chatScrollRef.current;
-              if (!el) return;
-              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-            }}
-          >
-        {bubbles.length === 0 && !streaming && !statusHint && (
-          <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
-            <p className="mb-2 text-3xl">🎯</p>
-            <p className="text-sm">
-              你好！我是朱老师的试卷小助手 🌿 试试上传一份试卷，或者说一下年级和科目～
-            </p>
-          </div>
-        )}
-        {bubbles.map((m, i) => (
-          <div
-            key={i}
-            className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
-              m.role === "user"
-                ? "ml-auto bg-gradient-to-br from-sky-100 to-indigo-50 text-slate-800"
-                : "mr-auto border border-slate-100 bg-white text-slate-800"
-            }`}
-          >
-            {m.role === "assistant" && (
-              <span className="mr-1 text-base" aria-hidden>
-                🤖
-              </span>
-            )}
-            <span className="whitespace-pre-wrap">{m.text}</span>
-          </div>
-        ))}
-        {(statusHint || streaming) && (
-          <div className="mr-auto max-w-[92%] rounded-2xl border border-violet-100 bg-softlilac/50 px-4 py-3 text-sm text-slate-800">
-            {statusHint && (
-              <p className="mb-2 text-xs text-violet-700/90">{statusHint}</p>
-            )}
-            {streaming && (
-              <>
-                <span className="mr-1" aria-hidden>
-                  ✍️
-                </span>
-                <span className="whitespace-pre-wrap">{streaming}</span>
-              </>
-            )}
-          </div>
-        )}
-            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
-
-            {splitTarget && (
-              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs text-slate-600">
+          {splitTarget ? (
+            <WorkbenchStageDrawer
+              title="按页拆分"
+              hint={
+                (splitTarget.anthology_split_status || "none") !== "none"
+                  ? `合订状态 ${splitTarget.anthology_split_status}`
+                  : "合订本可按页拆成多套"
+              }
+              open={splitOpen}
+              onToggle={openSplitBoard}
+            >
+              <div className="text-xs text-slate-600">
           <div className="font-medium text-slate-800">
-            按页拆分 PDF（目标材料 id：{splitTarget.id.slice(0, 8)}…）
+            目标材料 id：{splitTarget.id.slice(0, 8)}…
             {(splitTarget.anthology_split_status || "none") !== "none" ? (
               <span className="ml-2 font-normal text-amber-800">
                 · 合订状态 {splitTarget.anthology_split_status}
@@ -1172,7 +1143,61 @@ export function Chat({
             <p className="mt-1 whitespace-pre-wrap text-amber-900">{uncoveredHint}</p>
           )}
               </div>
+            </WorkbenchStageDrawer>
+          ) : null}
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div
+            ref={chatScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
+            onScroll={() => {
+              const el = chatScrollRef.current;
+              if (!el) return;
+              nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+          >
+        {bubbles.length === 0 && !streaming && !statusHint && (
+          <div className="rounded-xl border border-dashed border-sky-200 bg-softblue/40 p-6 text-center text-slate-600">
+            <p className="mb-2 text-3xl">🎯</p>
+            <p className="text-sm">
+              你好！我是朱老师的试卷小助手 🌿 试试上传一份试卷，或者说一下年级和科目～
+            </p>
+          </div>
+        )}
+        {bubbles.map((m, i) => (
+          <div
+            key={i}
+            className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
+              m.role === "user"
+                ? "ml-auto bg-gradient-to-br from-sky-100 to-indigo-50 text-slate-800"
+                : "mr-auto border border-slate-100 bg-white text-slate-800"
+            }`}
+          >
+            {m.role === "assistant" && (
+              <span className="mr-1 text-base" aria-hidden>
+                🤖
+              </span>
             )}
+            <span className="whitespace-pre-wrap">{m.text}</span>
+          </div>
+        ))}
+        {(statusHint || streaming) && (
+          <div className="mr-auto max-w-[92%] rounded-2xl border border-violet-100 bg-softlilac/50 px-4 py-3 text-sm text-slate-800">
+            {statusHint && (
+              <p className="mb-2 text-xs text-violet-700/90">{statusHint}</p>
+            )}
+            {streaming && (
+              <>
+                <span className="mr-1" aria-hidden>
+                  ✍️
+                </span>
+                <span className="whitespace-pre-wrap">{streaming}</span>
+              </>
+            )}
+          </div>
+        )}
+            <div ref={bottomRef} aria-hidden className="h-0 shrink-0" />
           </div>
 
           <div className="shrink-0 space-y-2 rounded-2xl border border-white/60 bg-white/80 p-3 shadow-md backdrop-blur">
