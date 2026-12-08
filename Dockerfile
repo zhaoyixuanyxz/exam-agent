@@ -10,6 +10,7 @@ FROM python:3.12-slim AS backend
 WORKDIR /app/backend
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    fonts-wqy-microhei \
     && rm -rf /var/lib/apt/lists/*
 COPY backend/pyproject.toml backend/README.md ./
 COPY backend/app ./app
@@ -20,7 +21,8 @@ COPY --from=frontend /build/frontend/dist /app/static
 ENV EXAM_AGENT_SERVE_STATIC=1 \
     EXAM_AGENT_STATIC_DIR=/app/static \
     DATA_DIR=/app/data \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    KAITI_FONT_PATH=/usr/share/fonts/truetype/wqy/wqy-microhei.ttc
 
 WORKDIR /app/backend
 VOLUME ["/app/data"]

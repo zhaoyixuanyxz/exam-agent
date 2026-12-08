@@ -29,9 +29,9 @@ function replaceUrlWithCid(cid: string) {
 const navItem = (active: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`;
 
-function NavBar() {
+function NavBar({ generatingCount }: { generatingCount: number }) {
   return (
-    <nav className="flex shrink-0 flex-wrap gap-1 border-b border-slate-200/80 bg-white/90 px-2 py-2">
+    <nav className="relative z-[80] flex shrink-0 flex-wrap items-center gap-1 border-b border-slate-200/80 bg-white/90 px-2 py-2">
       <NavLink className={({ isActive }) => navItem(isActive)} to="/workbench" end>
         工作台
       </NavLink>
@@ -47,6 +47,14 @@ function NavBar() {
       <NavLink className={({ isActive }) => navItem(isActive)} to="/guide" end>
         操作指南
       </NavLink>
+      {generatingCount > 0 ? (
+        <Link
+          to="/workbench"
+          className="ml-auto rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-950"
+        >
+          后台生成中（{generatingCount}）· 可去其他页
+        </Link>
+      ) : null}
     </nav>
   );
 }
@@ -140,11 +148,11 @@ export function WorkspaceShell() {
     );
   }
 
-  const showSidebar = loc.pathname === "/workbench";
+  const onWorkbench = loc.pathname === "/workbench";
 
   return (
     <div className="flex min-h-screen">
-      {showSidebar && (
+      {onWorkbench && (
         <ConversationSidebar
           activeId={conversationId}
           refreshKey={listRefreshKey}
@@ -157,26 +165,27 @@ export function WorkspaceShell() {
         />
       )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center border-b border-slate-200/80 bg-white/95 px-2 py-1">
+        <div className="relative z-[80] flex shrink-0 items-center border-b border-slate-200/80 bg-white/95 px-2 py-1">
           <Link to="/workbench" className="px-1 text-sm font-medium text-slate-700">
             试卷考点 Agent
           </Link>
         </div>
-        <NavBar />
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <NavBar generatingCount={generatingIds.length} />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            id="exam-workspace-stage"
+            className={onWorkbench ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}
+          >
+            <Chat
+              conversationId={conversationId}
+              bootAction={bootAction}
+              onBootActionConsumed={() => setBootAction(null)}
+              onConversationActivity={bumpSidebar}
+            />
+          </div>
           <Routes>
             <Route path="/" element={<Navigate to="/workbench" replace />} />
-            <Route
-              path="/workbench"
-              element={
-                <Chat
-                  conversationId={conversationId}
-                  bootAction={bootAction}
-                  onBootActionConsumed={() => setBootAction(null)}
-                  onConversationActivity={bumpSidebar}
-                />
-              }
-            />
+            <Route path="/workbench" element={null} />
             <Route path="/question-bank" element={<QuestionBankPage />} />
             <Route path="/resources" element={<ResourceDirectoryPage />} />
             <Route path="/governance" element={<GovernancePage />} />

@@ -1,27 +1,31 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+export const WORKSPACE_STAGE_HOST_ID = "exam-workspace-stage";
+
 type Props = {
   title: string;
   hint?: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
-  /** 铺满视口；默认是居中纸卡 */
+  /** 铺满工作台内容区；默认是居中纸卡 */
   fill?: boolean;
 };
+
+function stageHost(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.getElementById(WORKSPACE_STAGE_HOST_ID) ?? document.body;
+}
 
 export function WorkbenchStageDrawer({ title, hint, open, onToggle, children, fill = false }: Props) {
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onToggle();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
   }, [open, onToggle]);
@@ -42,14 +46,15 @@ export function WorkbenchStageDrawer({ title, hint, open, onToggle, children, fi
     </div>
   );
 
+  const host = open ? stageHost() : null;
   const board =
-    open && typeof document !== "undefined"
+    open && host
       ? createPortal(
           <div
             className={
               fill
-                ? "fixed inset-0 z-50 flex"
-                : "fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
+                ? "absolute inset-0 z-40 flex"
+                : "absolute inset-0 z-40 flex items-end justify-center p-0 sm:items-center sm:p-4"
             }
           >
             {fill ? null : (
@@ -88,7 +93,7 @@ export function WorkbenchStageDrawer({ title, hint, open, onToggle, children, fi
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 md:p-4">{children}</div>
             </div>
           </div>,
-          document.body,
+          host,
         )
       : null;
 

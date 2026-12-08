@@ -216,7 +216,7 @@ export function Chat({
     if (practiceReached && !practiceAutoRef.current) {
       practiceAutoRef.current = true;
       structureAutoRef.current = true;
-      setPracticeOpen(true);
+      setPracticeOpen(false);
       setStructureOpen(false);
     }
   }, [structureReached, practiceReached, targetPaperId]);

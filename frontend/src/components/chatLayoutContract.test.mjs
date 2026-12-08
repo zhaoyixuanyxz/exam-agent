@@ -65,5 +65,8 @@ describe("WorkbenchStageDrawer toggle control", () => {
     assert.match(drawer, /\{open \? "查看中" : "展开"\}/);
     assert.match(drawer, /fill/);
     assert.match(drawer, /h-full min-h-0 w-full/);
+    assert.match(drawer, /exam-workspace-stage/);
+    assert.match(drawer, /absolute inset-0 z-40/);
+    assert.doesNotMatch(drawer, /document\.body\.style\.overflow/);
   });
 });
