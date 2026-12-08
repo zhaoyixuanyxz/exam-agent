@@ -151,7 +151,7 @@ export function WorkspaceShell() {
   const onWorkbench = loc.pathname === "/workbench";
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-[100dvh] max-h-[100dvh] overflow-hidden">
       {onWorkbench && (
         <ConversationSidebar
           activeId={conversationId}

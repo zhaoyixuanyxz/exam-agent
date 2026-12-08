@@ -9,7 +9,26 @@ import {
 } from "react";
 
 import { textForChatDisplay } from "../utils/chatDisplay";
-import { clipStreamingDisplay, shouldFlushStreamUi } from "../utils/streamUiThrottle";
+import {
+  clipStreamingDisplay,
+  shouldFlushStreamUi,
+  shouldPaintStreamTokens,
+} from "../utils/streamUiThrottle";
+
+function isCoarsePointer(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => resolve());
+      return;
+    }
+    setTimeout(resolve, 0);
+  });
+}
 
 const API = "";
 
@@ -141,20 +160,20 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
         let failed = false;
         let lastTokenUiFlush = 0;
         let pendingTokenFlush = false;
+        let pendingStatus = "";
         let eventsSinceYield = 0;
+        const coarse = isCoarsePointer();
         const flushStreamingUi = (force = false) => {
           const hidden =
             typeof document !== "undefined" && typeof document.hidden === "boolean"
               ? document.hidden
               : false;
           const now = Date.now();
-          // 可见页也必须节流：隧道攒包后一帧内几百 token 会把主线程打满 → Chrome「页面无响应」。
           if (
             !shouldFlushStreamUi(now, lastTokenUiFlush, {
               force,
               hidden,
-              visibleIntervalMs: 150,
-              hiddenIntervalMs: 2000,
+              coarsePointer: coarse,
             })
           ) {
             pendingTokenFlush = true;
@@ -162,7 +181,10 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
           }
           lastTokenUiFlush = now;
           pendingTokenFlush = false;
-          const display = clipStreamingDisplay(textForChatDisplay(assistant));
+          const status = pendingStatus;
+          const display = shouldPaintStreamTokens(coarse)
+            ? clipStreamingDisplay(textForChatDisplay(assistant))
+            : "";
           setJobs((prev) => {
             const cur = prev[conversationId] ?? emptyJob();
             if (!cur.busy) return prev;
@@ -170,7 +192,7 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
               ...prev,
               [conversationId]: {
                 ...cur,
-                statusHint: "",
+                statusHint: status || (coarse ? "正在生成，可去其他页，完成后回工作台看结果" : ""),
                 streaming: display,
               },
             };
@@ -227,14 +249,8 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
                 });
               }
               if (ev.event === "status" && ev.data?.message) {
-                setJobs((prev) => {
-                  const cur = prev[conversationId] ?? emptyJob();
-                  if (!cur.busy) return prev;
-                  return {
-                    ...prev,
-                    [conversationId]: { ...cur, statusHint: String(ev.data!.message) },
-                  };
-                });
+                pendingStatus = String(ev.data.message);
+                flushStreamingUi(false);
               }
               if (ev.event === "token" && ev.data?.t) {
                 assistant += String(ev.data.t);
@@ -258,9 +274,9 @@ export function StreamJobsProvider({ children }: { children: ReactNode }) {
                 flushStreamingUi(true);
               }
               // 隧道一次吐出大量 SSE 时让出主线程，避免「页面无响应」。
-              if (eventsSinceYield >= 40) {
+              if (eventsSinceYield >= 8) {
                 eventsSinceYield = 0;
-                await new Promise<void>((r) => setTimeout(r, 0));
+                await yieldToBrowser();
                 if (pendingTokenFlush) flushStreamingUi(false);
               }
             }

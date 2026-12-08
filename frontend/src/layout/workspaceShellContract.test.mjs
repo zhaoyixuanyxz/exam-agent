@@ -9,6 +9,8 @@ const shell = readFileSync(join(here, "WorkspaceShell.tsx"), "utf8");
 const dockerfile = readFileSync(join(here, "../../../Dockerfile"), "utf8");
 const compose = readFileSync(join(here, "../../../docker-compose.yml"), "utf8");
 const chat = readFileSync(join(here, "../components/Chat.tsx"), "utf8");
+const jobs = readFileSync(join(here, "../context/StreamJobsContext.tsx"), "utf8");
+const sidebar = readFileSync(join(here, "../components/ConversationSidebar.tsx"), "utf8");
 
 describe("workspace stays usable while generating", () => {
   it("keeps Chat mounted off the workbench so streams are not torn down", () => {
@@ -16,6 +18,7 @@ describe("workspace stays usable while generating", () => {
     assert.match(shell, /onWorkbench \? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"/);
     assert.match(shell, /<Route path="\/workbench" element=\{null\} \/>/);
     assert.match(shell, /后台生成中/);
+    assert.match(shell, /h-\[100dvh\]/);
   });
 
   it("does not auto-open the full-bleed practice board", () => {
@@ -23,6 +26,13 @@ describe("workspace stays usable while generating", () => {
     const block = auto.slice(0, auto.indexOf("}, [structureReached"));
     assert.match(block, /setPracticeOpen\(false\)/);
     assert.doesNotMatch(block, /setPracticeOpen\(true\)/);
+  });
+
+  it("does not open the mobile sidebar by default or paint every token on phones", () => {
+    assert.match(sidebar, /useState\(false\)/);
+    assert.match(jobs, /coarsePointer/);
+    assert.match(jobs, /eventsSinceYield >= 8/);
+    assert.match(jobs, /shouldPaintStreamTokens/);
   });
 
   it("installs a CJK font in the deploy image", () => {

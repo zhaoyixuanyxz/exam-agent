@@ -82,7 +82,7 @@ export function ConversationSidebar({
 }: Props) {
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renameDialog, setRenameDialog] = useState<{ id: string; value: string } | null>(null);
@@ -218,7 +218,7 @@ export function ConversationSidebar({
     <>
       <button
         type="button"
-        className="fixed left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white/90 text-lg shadow-md backdrop-blur md:hidden"
+        className="fixed left-3 top-3 z-[90] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white/90 text-lg shadow-md backdrop-blur md:hidden"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={open ? "收起对话列表" : "展开对话列表"}

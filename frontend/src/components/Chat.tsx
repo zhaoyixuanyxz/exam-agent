@@ -436,7 +436,7 @@ export function Chat({
     }
     lastAutoScrollMsRef.current = now;
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [bubbles, streaming, statusHint]);
+  }, [bubbles, streaming]);
 
   useEffect(() => {
     const err = job.streamError;
@@ -823,7 +823,7 @@ export function Chat({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div
             ref={chatScrollRef}
-            className="flex min-h-[16rem] flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner md:h-full md:min-h-0"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200/80 bg-paper/90 p-4 shadow-inner"
             onScroll={() => {
               const el = chatScrollRef.current;
               if (!el) return;

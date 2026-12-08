@@ -49,6 +49,7 @@ describe("Chat workbench chat-first layout", () => {
     assert.equal(panels?.length, 1);
     assert.match(src, /ref=\{chatScrollRef\}/);
     assert.doesNotMatch(src, /md:grid-cols-2/);
+    assert.match(src, /min-h-0 flex-1 flex-col gap-3 overflow-y-auto/);
   });
 });
 
