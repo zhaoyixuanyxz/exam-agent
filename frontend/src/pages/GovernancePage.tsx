@@ -63,6 +63,86 @@ function pendingItem(item: GovernanceItem): boolean {
   return item.status === "pending_review";
 }
 
+function GovernanceItemCard(props: {
+  item: GovernanceItem;
+  showItemActions: boolean;
+  actionsDisabled: boolean;
+  onApprove: (itemId: string) => void;
+  onReject: (itemId: string) => void;
+}) {
+  const { item, showItemActions, actionsDisabled, onApprove, onReject } = props;
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <details
+      open={expanded}
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+      className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-4"
+    >
+      <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
+        <p className="text-sm text-slate-600">
+          {kindLabel(item.kind)} · {statusLabel(item.status)}
+        </p>
+        {showItemActions && pendingItem(item) && (
+          <div className="flex shrink-0 flex-col gap-1">
+            <button
+              type="button"
+              disabled={actionsDisabled}
+              className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onApprove(item.id);
+              }}
+            >
+              通过
+            </button>
+            <button
+              type="button"
+              disabled={actionsDisabled}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onReject(item.id);
+              }}
+            >
+              驳回
+            </button>
+          </div>
+        )}
+      </summary>
+      <div className="mt-3 space-y-3">
+        <MathText
+          text={item.preview_text?.trim() ? item.preview_text : "暂无文本预览"}
+          className="mt-1 block text-base leading-relaxed text-slate-800"
+        />
+        {item.reject_reason && (
+          <p className="mt-1 text-sm text-rose-600">驳回：{item.reject_reason}</p>
+        )}
+        {item.download_url ? (
+          <>
+            {/\.pdf($|[?#])/i.test(item.download_url) ? (
+              <iframe
+                title={`${kindLabel(item.kind)} 附件预览`}
+                src={item.download_url}
+                className="h-[min(70vh,32rem)] w-full rounded-lg border border-slate-200 bg-white"
+              />
+            ) : null}
+            <a
+              href={item.download_url}
+              className="inline-block text-sm text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
+              target="_blank"
+              rel="noreferrer"
+            >
+              下载附件
+            </a>
+          </>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
 async function promptRejectReason(): Promise<string | null> {
   const raw = window.prompt("驳回原因");
   if (raw === null) return null;
@@ -333,73 +413,14 @@ export function GovernancePage() {
 
                 <div className="flex flex-col gap-3">
                   {detail.items.map((item) => (
-                    <details
+                    <GovernanceItemCard
                       key={item.id}
-                      defaultOpen
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-4"
-                    >
-                      <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                        <p className="text-sm text-slate-600">
-                          {kindLabel(item.kind)} · {statusLabel(item.status)}
-                        </p>
-                        {isStructured && pendingItem(item) && (
-                          <div className="flex shrink-0 flex-col gap-1">
-                            <button
-                              type="button"
-                              disabled={actionsDisabled}
-                              className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                approveItem(item.id);
-                              }}
-                            >
-                              通过
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionsDisabled}
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                rejectItem(item.id);
-                              }}
-                            >
-                              驳回
-                            </button>
-                          </div>
-                        )}
-                      </summary>
-                      <div className="mt-3 space-y-3">
-                        <MathText
-                          text={item.preview_text?.trim() ? item.preview_text : "暂无文本预览"}
-                          className="mt-1 block text-base leading-relaxed text-slate-800"
-                        />
-                        {item.reject_reason && (
-                          <p className="mt-1 text-sm text-rose-600">驳回：{item.reject_reason}</p>
-                        )}
-                        {item.download_url ? (
-                          <>
-                            {/\.pdf($|[?#])/i.test(item.download_url) ? (
-                              <iframe
-                                title={`${kindLabel(item.kind)} 附件预览`}
-                                src={item.download_url}
-                                className="h-[min(70vh,32rem)] w-full rounded-lg border border-slate-200 bg-white"
-                              />
-                            ) : null}
-                            <a
-                              href={item.download_url}
-                              className="inline-block text-sm text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              下载附件
-                            </a>
-                          </>
-                        ) : null}
-                      </div>
-                    </details>
+                      item={item}
+                      showItemActions={isStructured}
+                      actionsDisabled={actionsDisabled}
+                      onApprove={approveItem}
+                      onReject={rejectItem}
+                    />
                   ))}
                 </div>
               </>
