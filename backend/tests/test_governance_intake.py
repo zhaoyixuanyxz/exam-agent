@@ -280,3 +280,28 @@ def test_practice_intake_allows_empty_kp(tmp_path):
             assert g.knowledge_point_key is None
             arts = list(s.scalars(select(Artifact).where(Artifact.paper_id == p.id)))
             assert all(x.knowledge_point_key is None for x in arts)
+def test_practice_payload_stored_on_group_snapshot():
+    with TestClient(app) as client:
+        _cid, pid = _paper(client)
+        payload = {"questions": [{"stem": "求顶点坐标", "answer": "(0,0)"}]}
+        with sync_session() as s:
+            p = s.get(ExamPaper, pid)
+            a = Artifact(paper_id=pid, kind="pdf_question", path="/tmp/q.pdf", knowledge_point_key="kp1")
+            s.add(a)
+            s.flush()
+            gid = record_chat_generation(
+                s,
+                paper=p,
+                generation_id="gen-snap",
+                artifacts=[a],
+                intended_kinds=(KIND_PRACTICE_Q,),
+                knowledge_point_key="kp1",
+                snapshot={"difficulty": "medium"},
+                practice_payload=payload,
+            )
+            s.commit()
+        with sync_session() as s:
+            g = s.get(GovernanceGroup, gid)
+            snap = dict(g.config_snapshot_json or {})
+            assert snap.get("difficulty") == "medium"
+            assert snap.get("practice_payload") == payload
