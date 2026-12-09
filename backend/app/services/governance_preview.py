@@ -51,6 +51,8 @@ def preview_from_practice_json(raw: Any, *, answers: bool) -> str:
                 lines.append(stem)
             if answers:
                 ans = str(q.get("answer") or "").strip()
+                if not ans:
+                    ans = str(q.get("answer_outline") or "").strip()
                 if ans:
                     lines.append(ans)
         return "\n".join(lines).strip()[:20_000]

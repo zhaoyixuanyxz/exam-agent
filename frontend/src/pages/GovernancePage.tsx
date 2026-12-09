@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { apiGet, apiPost } from "../api/client";
 import { MathText } from "../components/MathText";
+import { BANK_KIND_OPTIONS } from "../constants/bankKinds";
 
 const SOURCE_CHAT = "chat_generation";
 const SOURCE_STRUCTURED = "structured_confirm";
@@ -42,6 +43,20 @@ function sourceLabel(source: string): string {
   if (source === SOURCE_CHAT) return "聊天";
   if (source === SOURCE_STRUCTURED) return "结构化";
   return source;
+}
+
+function statusLabel(status: string): string {
+  if (status === "pending_review") return "待审";
+  if (status === "partial") return "部分通过";
+  if (status === "approved") return "已通过";
+  if (status === "rejected") return "已驳回";
+  if (status === "missing") return "缺失";
+  return status;
+}
+
+function kindLabel(kind: string): string {
+  const hit = BANK_KIND_OPTIONS.find((o) => o.value === kind);
+  return hit?.label ?? kind;
 }
 
 function pendingItem(item: GovernanceItem): boolean {
@@ -246,10 +261,10 @@ export function GovernancePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-slate-800">{g.paper_name || g.paper_id || "未命名"}</span>
                   <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-xs text-slate-600">{sourceLabel(g.source)}</span>
-                  <span className="text-xs text-slate-500">状态 {g.status}</span>
+                  <span className="ml-auto text-xs text-slate-500">{statusLabel(g.status)}</span>
                 </div>
                 {g.kinds_summary?.length > 0 && (
-                  <p className="mt-1 text-xs text-slate-500">{g.kinds_summary.join(" · ")}</p>
+                  <p className="mt-1 text-xs text-slate-500">{g.kinds_summary.map(kindLabel).join(" · ")}</p>
                 )}
               </button>
             ))}
@@ -266,7 +281,7 @@ export function GovernancePage() {
                 <div className="mb-3 border-b border-slate-100 pb-3">
                   <h3 className="font-semibold text-slate-800">{detail.paper_name || detail.paper_id}</h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    {sourceLabel(detail.source)} · {detail.status}
+                    {sourceLabel(detail.source)} · {statusLabel(detail.status)}
                     {detail.knowledge_point_key ? ` · ${detail.knowledge_point_key}` : ""}
                   </p>
                   {detail.reject_reason && (
@@ -318,37 +333,25 @@ export function GovernancePage() {
 
                 <div className="flex flex-col gap-2">
                   {detail.items.map((item) => (
-                    <div
+                    <details
                       key={item.id}
                       className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-2.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs text-slate-500">
-                            {item.kind} · {item.status}
-                          </p>
-                          <MathText text={item.preview_text || "（无预览）"} className="mt-1 text-slate-800" clamp />
-                          {item.reject_reason && (
-                            <p className="mt-1 text-xs text-rose-600">驳回：{item.reject_reason}</p>
-                          )}
-                          {item.download_url ? (
-                            <a
-                              href={item.download_url}
-                              className="mt-1 inline-block text-xs text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              下载附件
-                            </a>
-                          ) : null}
-                        </div>
+                      <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                        <p className="text-xs text-slate-500">
+                          {kindLabel(item.kind)} · {statusLabel(item.status)}
+                        </p>
                         {isStructured && pendingItem(item) && (
                           <div className="flex shrink-0 flex-col gap-1">
                             <button
                               type="button"
                               disabled={actionsDisabled}
                               className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-medium text-white hover:opacity-95 disabled:opacity-50"
-                              onClick={() => approveItem(item.id)}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                approveItem(item.id);
+                              }}
                             >
                               通过
                             </button>
@@ -356,14 +359,37 @@ export function GovernancePage() {
                               type="button"
                               disabled={actionsDisabled}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                              onClick={() => rejectItem(item.id)}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                rejectItem(item.id);
+                              }}
                             >
                               驳回
                             </button>
                           </div>
                         )}
+                      </summary>
+                      <div className="mt-2">
+                        <MathText
+                          text={item.preview_text?.trim() ? item.preview_text : "暂无文本预览"}
+                          className="mt-1 block text-slate-800"
+                        />
+                        {item.reject_reason && (
+                          <p className="mt-1 text-xs text-rose-600">驳回：{item.reject_reason}</p>
+                        )}
+                        {item.download_url ? (
+                          <a
+                            href={item.download_url}
+                            className="mt-1 inline-block text-xs text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            下载附件
+                          </a>
+                        ) : null}
                       </div>
-                    </div>
+                    </details>
                   ))}
                 </div>
               </>

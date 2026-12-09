@@ -39,6 +39,7 @@ def record_chat_generation(
     intended_kinds: Iterable[str],
     knowledge_point_key: str | None,
     snapshot: dict[str, Any] | None,
+    practice_payload: dict[str, Any] | None = None,
 ) -> str:
     gid = (generation_id or "").strip()
     if not gid:
@@ -67,8 +68,13 @@ def record_chat_generation(
         session.flush()
     else:
         group.updated_at = now
-        if snapshot:
-            group.config_snapshot_json = {**(group.config_snapshot_json or {}), **snapshot}
+
+    merged = {**(group.config_snapshot_json or {})}
+    if snapshot:
+        merged.update(snapshot)
+    if practice_payload:
+        merged["practice_payload"] = practice_payload
+    group.config_snapshot_json = merged
 
     existing = {
         it.kind: it
@@ -100,7 +106,7 @@ def record_chat_generation(
         if art is not None:
             row.artifact_id = art.id
             row.status = STATUS_PENDING
-            row.preview_text = _preview_for_chat(paper, kind)
+            row.preview_text = _preview_for_chat(paper, kind, practice_payload)
         else:
             if row.status != STATUS_APPROVED:
                 row.status = STATUS_MISSING
@@ -181,11 +187,15 @@ def sync_structured_group(session: Session, *, paper: ExamPaper) -> str:
     return group.id
 
 
-def _preview_for_chat(paper: ExamPaper, kind: str) -> str:
+def _preview_for_chat(
+    paper: ExamPaper, kind: str, practice_payload: dict[str, Any] | None = None
+) -> str:
     if kind == KIND_KNOWLEDGE:
         return preview_from_knowledge_json(paper.knowledge_analysis_json)
     if kind in (KIND_PRACTICE_Q, KIND_PRACTICE_A):
-        return preview_from_practice_json(None, answers=(kind == KIND_PRACTICE_A))
+        return preview_from_practice_json(
+            practice_payload, answers=(kind == KIND_PRACTICE_A)
+        )
     return ""
 
 
