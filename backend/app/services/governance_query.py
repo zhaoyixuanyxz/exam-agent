@@ -13,7 +13,21 @@ from app.models.schemas import (
     GovernanceItemDTO,
 )
 from app.services.artifact_url import artifact_download_url
-from app.services.governance_kinds import SOURCE_CHAT, SOURCE_STRUCTURED, STATUS_PARTIAL, STATUS_PENDING
+from app.services.governance_kinds import (
+    KIND_KNOWLEDGE,
+    KIND_PRACTICE_A,
+    KIND_PRACTICE_Q,
+    KIND_STRUCTURED,
+    SOURCE_CHAT,
+    SOURCE_STRUCTURED,
+    STATUS_PARTIAL,
+    STATUS_PENDING,
+)
+from app.services.governance_preview import (
+    preview_from_knowledge_json,
+    preview_from_practice_json,
+    preview_from_question_asset,
+)
 from app.services.question_bank_query import _scope_filter
 
 
@@ -32,6 +46,47 @@ def _kinds_summary(items: list[GovernanceItem]) -> list[str]:
     return seen
 
 
+def _effective_preview(session: Session, it: GovernanceItem) -> str:
+    stored = (it.preview_text or "").strip()
+    if stored:
+        return stored
+    if it.kind == KIND_KNOWLEDGE:
+        group = session.get(GovernanceGroup, it.group_id)
+        if group is None:
+            return ""
+        paper = session.get(ExamPaper, group.paper_id)
+        if paper is None:
+            return ""
+        return preview_from_knowledge_json(paper.knowledge_analysis_json)
+    if it.kind == KIND_STRUCTURED and it.question_asset_id:
+        qa = session.get(QuestionAsset, it.question_asset_id)
+        if qa is None:
+            return ""
+        opts = qa.options_json if isinstance(qa.options_json, list) else []
+        return preview_from_question_asset(
+            stem=qa.stem, options=opts, answer=qa.answer
+        )
+    if it.kind in (KIND_PRACTICE_Q, KIND_PRACTICE_A):
+        group = session.get(GovernanceGroup, it.group_id)
+        if group is None:
+            return ""
+        snap = group.config_snapshot_json if isinstance(group.config_snapshot_json, dict) else {}
+        return preview_from_practice_json(
+            snap.get("practice_payload"),
+            answers=(it.kind == KIND_PRACTICE_A),
+        )
+    return ""
+
+
+def _group_preview_text(session: Session, items: list[GovernanceItem]) -> str:
+    parts: list[str] = []
+    for it in items:
+        t = _effective_preview(session, it)
+        if t:
+            parts.append(t)
+    return "\n\n".join(parts).strip()[:20_000]
+
+
 def _item_dto(session: Session, it: GovernanceItem) -> GovernanceItemDTO:
     download_url = ""
     if it.artifact_id:
@@ -42,7 +97,7 @@ def _item_dto(session: Session, it: GovernanceItem) -> GovernanceItemDTO:
         id=it.id,
         kind=it.kind,
         status=it.status,
-        preview_text=(it.preview_text or ""),
+        preview_text=_effective_preview(session, it),
         download_url=download_url,
         reject_reason=it.reject_reason,
         artifact_id=it.artifact_id,
@@ -117,6 +172,7 @@ def group_to_list_item(
         paper_name=_paper_name(session, group.paper_id),
         knowledge_point_key=group.knowledge_point_key,
         kinds_summary=_kinds_summary(items),
+        preview_text=_group_preview_text(session, items),
         created_at=_dt_iso(group.created_at),
     )
 
