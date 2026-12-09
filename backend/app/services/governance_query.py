@@ -78,15 +78,6 @@ def _effective_preview(session: Session, it: GovernanceItem) -> str:
     return ""
 
 
-def _group_preview_text(session: Session, items: list[GovernanceItem]) -> str:
-    parts: list[str] = []
-    for it in items:
-        t = _effective_preview(session, it)
-        if t:
-            parts.append(t)
-    return "\n\n".join(parts).strip()[:20_000]
-
-
 def _item_dto(session: Session, it: GovernanceItem) -> GovernanceItemDTO:
     download_url = ""
     if it.artifact_id:
@@ -172,7 +163,6 @@ def group_to_list_item(
         paper_name=_paper_name(session, group.paper_id),
         knowledge_point_key=group.knowledge_point_key,
         kinds_summary=_kinds_summary(items),
-        preview_text=_group_preview_text(session, items),
         created_at=_dt_iso(group.created_at),
     )
 
