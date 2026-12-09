@@ -18,4 +18,20 @@ describe("segmentStemMath", () => {
     assert.equal(segs.some((s) => s.kind === "inline" && s.value.includes("sqrt")), true);
     assert.equal(segs.some((s) => s.kind === "text" && s.value.includes("计算")), true);
   });
+
+  it("does not treat dollar pairs that contain Chinese as math", () => {
+    const t =
+      "已知抛物线 $y = ax + bx + c$ 经过点 $(1, 0)$、$(3, 0)$、$( 求 $a$、$b$、$c$ 的值。";
+    const segs = segmentStemMath(t);
+    assert.equal(
+      segs.some((s) => s.kind === "inline" && s.value.includes("求")),
+      false,
+    );
+    assert.equal(
+      segs.some((s) => s.kind === "text" && s.value.includes("求")),
+      true,
+    );
+    const joined = segs.map((s) => s.value).join("");
+    assert.equal(joined.includes("的值"), true);
+  });
 });

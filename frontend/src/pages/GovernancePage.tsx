@@ -218,7 +218,7 @@ export function GovernancePage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-10 text-sm text-slate-700">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
+      <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <div className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-sm backdrop-blur">
           <h2 className="text-base font-semibold text-slate-800">题目治理</h2>
           <p className="mt-1 text-sm text-slate-600">待审治理组：聊天产物与结构化确认入库前的审核队列。</p>
@@ -251,7 +251,7 @@ export function GovernancePage() {
               <button
                 key={g.id}
                 type="button"
-                className={`rounded-xl border p-2.5 text-left transition ${
+                className={`rounded-xl border p-3.5 text-left transition ${
                   selectedId === g.id
                     ? "border-sky-300 bg-sky-50/80"
                     : "border-slate-200/80 bg-slate-50/80 hover:border-slate-200 hover:bg-sky-50/40"
@@ -331,14 +331,15 @@ export function GovernancePage() {
                   </div>
                 )}
 
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3">
                   {detail.items.map((item) => (
                     <details
                       key={item.id}
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-2.5"
+                      defaultOpen
+                      className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-4"
                     >
                       <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                        <p className="text-xs text-slate-500">
+                        <p className="text-sm text-slate-600">
                           {kindLabel(item.kind)} · {statusLabel(item.status)}
                         </p>
                         {isStructured && pendingItem(item) && (
@@ -370,23 +371,32 @@ export function GovernancePage() {
                           </div>
                         )}
                       </summary>
-                      <div className="mt-2">
+                      <div className="mt-3 space-y-3">
                         <MathText
                           text={item.preview_text?.trim() ? item.preview_text : "暂无文本预览"}
-                          className="mt-1 block text-slate-800"
+                          className="mt-1 block text-base leading-relaxed text-slate-800"
                         />
                         {item.reject_reason && (
-                          <p className="mt-1 text-xs text-rose-600">驳回：{item.reject_reason}</p>
+                          <p className="mt-1 text-sm text-rose-600">驳回：{item.reject_reason}</p>
                         )}
                         {item.download_url ? (
-                          <a
-                            href={item.download_url}
-                            className="mt-1 inline-block text-xs text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            下载附件
-                          </a>
+                          <>
+                            {/\.pdf($|[?#])/i.test(item.download_url) ? (
+                              <iframe
+                                title={`${kindLabel(item.kind)} 附件预览`}
+                                src={item.download_url}
+                                className="h-[min(70vh,32rem)] w-full rounded-lg border border-slate-200 bg-white"
+                              />
+                            ) : null}
+                            <a
+                              href={item.download_url}
+                              className="inline-block text-sm text-violet-600 underline decoration-violet-200/80 hover:text-violet-800"
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              下载附件
+                            </a>
+                          </>
                         ) : null}
                       </div>
                     </details>
