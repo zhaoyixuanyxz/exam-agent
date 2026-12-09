@@ -11,6 +11,8 @@ export function normalizeStemMathDelimiters(text: string): string {
     .replace(/\\\[(.+?)\\\]/gs, (_m, inner: string) => `$$${inner}$$`);
 }
 
+const CJK_IN_MATH = /[\u3400-\u9fff]/;
+
 export function segmentStemMath(raw: string): MathStemSegment[] {
   const line = normalizeStemMathDelimiters(raw);
   const out: MathStemSegment[] = [];
@@ -23,7 +25,13 @@ export function segmentStemMath(raw: string): MathStemSegment[] {
         out.push({ kind: "text", value: line.slice(i) });
         break;
       }
-      out.push({ kind: "display", value: line.slice(i + 2, j) });
+      const inner = line.slice(i + 2, j);
+      if (CJK_IN_MATH.test(inner)) {
+        out.push({ kind: "text", value: "$$" });
+        i += 2;
+        continue;
+      }
+      out.push({ kind: "display", value: inner });
       i = j + 2;
       continue;
     }
@@ -33,7 +41,13 @@ export function segmentStemMath(raw: string): MathStemSegment[] {
         out.push({ kind: "text", value: line.slice(i) });
         break;
       }
-      out.push({ kind: "inline", value: line.slice(i + 1, j) });
+      const inner = line.slice(i + 1, j);
+      if (CJK_IN_MATH.test(inner)) {
+        out.push({ kind: "text", value: "$" });
+        i += 1;
+        continue;
+      }
+      out.push({ kind: "inline", value: inner });
       i = j + 1;
       continue;
     }

@@ -30,4 +30,12 @@ describe("governance page copy and preview", () => {
     assert.match(src, /<MathText/);
     assert.doesNotMatch(src, /（无预览）/);
   });
+
+  it("embeds PDF attachments in the item card at a readable height", () => {
+    assert.match(src, /<iframe/);
+    assert.match(src, /item\.download_url/);
+    assert.match(src, /\.pdf/);
+    assert.match(src, /h-\[min\(70vh,32rem\)\]/);
+    assert.match(src, /<details[\s\S]*defaultOpen/);
+  });
 });
