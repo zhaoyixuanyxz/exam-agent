@@ -37,3 +37,11 @@ def test_practice_json_preview():
     a = preview_from_practice_json(data, answers=True)
     assert "计算" in q
     assert "4" in a
+
+    outline_only = {"questions": [{"stem": "计算", "answer_outline": "4"}]}
+    q_outline = preview_from_practice_json(outline_only, answers=False)
+    a_outline = preview_from_practice_json(outline_only, answers=True)
+    assert "计算" in q_outline
+    assert "4" not in q_outline
+    assert "计算" in a_outline
+    assert "4" in a_outline
