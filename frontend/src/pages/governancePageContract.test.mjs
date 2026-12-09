@@ -36,6 +36,7 @@ describe("governance page copy and preview", () => {
     assert.match(src, /item\.download_url/);
     assert.match(src, /\.pdf/);
     assert.match(src, /h-\[min\(70vh,32rem\)\]/);
-    assert.match(src, /<details[\s\S]*defaultOpen/);
+    assert.match(src, /open=\{expanded\}/);
+    assert.match(src, /useState\(true\)/);
   });
 });
