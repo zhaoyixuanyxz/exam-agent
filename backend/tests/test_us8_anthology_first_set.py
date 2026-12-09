@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.agent.tools import run_knowledge_analysis
+from app.services.anthology_ranges import ANTHOLOGY_PARENT_DONE_TOOLS
 from app.db.models import ExamPaper
 from app.db.sync_session import sync_session
 from app.main import app
@@ -85,7 +86,7 @@ def test_knowledge_analysis_refuses_parent_anthology_done():
             pid = parent.id
 
         msg = run_knowledge_analysis.invoke({"paper_id": pid})
-        assert "父本" in msg or "套卷" in msg
+        assert msg == ANTHOLOGY_PARENT_DONE_TOOLS
 
 
 def test_structured_anomalies_lists_duplicate_order_index():
