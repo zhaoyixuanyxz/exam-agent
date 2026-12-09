@@ -1,7 +1,7 @@
 # exam-agent 发布流水线设计
 
 > 面向：老师公网可用（挂 IP / 域名）。日常本机 Harness 重启是另一条「开发机更新」，不替代本流水线。  
-> 现状：单容器 FastAPI+静态前端（`Dockerfile`）、`docker compose`、数据卷、`scripts/vps-deploy.sh`；**尚无** GitHub Actions。
+> 现状：单容器 FastAPI+静态前端（`Dockerfile`）、`docker compose`、数据卷、`scripts/vps-deploy.sh` / `scripts/vps-release.sh`。CI 在 `.github/workflows/ci.yml`（PR/main 测前端+pytest；main 测过后经 Environment `production` 批准再 SSH 发布）。
 
 ## 1. 拓扑与约束
 
@@ -90,12 +90,25 @@ curl -sf http://127.0.0.1/ >/dev/null && echo OK
 
 两条可并存；公网上线以本设计为准。
 
-## 9. 落地清单（下一批）
+## 9. GitHub Actions 落地
 
-1. 加 GitHub Actions：`test`（PR + main）+ `deploy`（main + environment 批准）
-2. VPS 装好 Docker，clone 私仓，写好 `.env.deploy`
-3. 第一次手动 `./scripts/vps-deploy.sh` 打通
-4. （可选）域名 + HTTPS
-5. 把 Smoke 脚本收成 `scripts/smoke.sh` 供 CI 与本机共用
+工作流：`.github/workflows/ci.yml`
 
-下一步 skill：`github-actions-templates`（把上述阶段写成可合并的 workflow YAML）。
+| 触发 | 做什么 |
+|------|--------|
+| PR → `main` | job `test`：`frontend` npm ci / `node --test src` / `npm run build`；`backend` pytest `-m "not katex"` |
+| push `main` 或手动 `workflow_dispatch` | `test` 通过后 job `deploy`：Environment `production` → SSH → `scripts/vps-release.sh`（compose 重建、打 `exam-agent:sha-<短SHA>`、`scripts/smoke.sh`；失败则切回 `.last-good-sha`） |
+
+仓库 Settings 里还要人工做完这些，流水线才会真正发出去：
+
+1. Environments → 建 `production` → Required reviewers（你本人）→ 只允许 `main`
+2. 该环境下的 Secrets：
+   - `VPS_HOST`：`8.138.167.236`
+   - `VPS_USER`：`admin`
+   - `VPS_SSH_KEY`：能登录该机的私钥全文（含 `BEGIN`/`END`）
+3. Branch protection（可选）：`main` 要求 status check `test`
+4. VPS 上 `authorized_keys` 要接受这把公钥；仓库仍用已有 clone + `.env.deploy`（密钥不进 Actions）
+
+回滚仍可用第 6 节；自动回滚只在本次 smoke 失败且机器上已有 `.last-good-sha` 时触发。
+
+HTTPS 域名仍是可选项，不在本 workflow。
