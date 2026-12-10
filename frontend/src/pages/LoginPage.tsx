@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 
-import { tryOpenGate } from "../auth/gate";
+import { markGateOpen } from "../auth/gate";
 
 const CHIPS = [
   { label: "拆题", emoji: "✂️", className: "border-sky-200 bg-sky-50 text-sky-800" },
@@ -12,15 +12,30 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (tryOpenGate(user, password)) {
-      setError(null);
-      onSuccess();
-      return;
+    setSubmitting(true);
+    try {
+      const r = await fetch("/api/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: user, password }),
+      });
+      if (r.status === 200) {
+        markGateOpen();
+        setError(null);
+        onSuccess();
+        return;
+      }
+      setError("账号或密码不对");
+    } catch {
+      setError("账号或密码不对");
+    } finally {
+      setSubmitting(false);
     }
-    setError("账号或密码不对");
   };
 
   return (
@@ -101,7 +116,8 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           <button
             type="submit"
-            className="w-full rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            disabled={submitting}
+            className="w-full rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
           >
             登录
           </button>

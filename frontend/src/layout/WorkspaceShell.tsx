@@ -7,6 +7,7 @@ import { GovernancePage } from "../pages/GovernancePage";
 import { QuestionBankPage } from "../pages/QuestionBankPage";
 import { ResourceDirectoryPage } from "../pages/ResourceDirectoryPage";
 import { UserGuidePage } from "../pages/UserGuidePage";
+import { markGateClosed } from "../auth/gate";
 import { useStreamJobs } from "../context/StreamJobsContext";
 
 const STORAGE_KEY = "exam-agent-active-cid";
@@ -29,6 +30,16 @@ function replaceUrlWithCid(cid: string) {
 const navItem = (active: boolean) =>
   `rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`;
 
+async function logout() {
+  try {
+    await fetch("/api/logout", { method: "POST", credentials: "include" });
+  } catch {
+    /* still clear local gate */
+  }
+  markGateClosed();
+  window.location.reload();
+}
+
 function NavBar({ generatingCount }: { generatingCount: number }) {
   return (
     <nav className="relative z-[80] flex shrink-0 flex-wrap items-center gap-1 border-b border-slate-200/80 bg-white/90 px-2 py-2">
@@ -47,14 +58,23 @@ function NavBar({ generatingCount }: { generatingCount: number }) {
       <NavLink className={({ isActive }) => navItem(isActive)} to="/guide" end>
         操作指南
       </NavLink>
-      {generatingCount > 0 ? (
-        <Link
-          to="/workbench"
-          className="ml-auto rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-950"
+      <div className="ml-auto flex flex-wrap items-center gap-1">
+        {generatingCount > 0 ? (
+          <Link
+            to="/workbench"
+            className="rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-950"
+          >
+            后台生成中（{generatingCount}）· 可去其他页
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
         >
-          后台生成中（{generatingCount}）· 可去其他页
-        </Link>
-      ) : null}
+          退出
+        </button>
+      </div>
     </nav>
   );
 }

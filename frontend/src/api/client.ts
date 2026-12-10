@@ -1,3 +1,5 @@
+import { markGateClosed } from "../auth/gate";
+
 const USER_HEADER = "X-User-Id";
 const DEFAULT_USER = "00000000-0000-4000-8000-000000000001";
 
@@ -7,6 +9,17 @@ function headers(extra?: Record<string, string>) {
     [USER_HEADER]: localStorage.getItem("exam-agent-user-id") || DEFAULT_USER,
     ...extra,
   };
+}
+
+async function assertOk(r: Response): Promise<void> {
+  if (r.status === 401) {
+    markGateClosed();
+    throw new Error("未登录");
+  }
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(messageFromHttpBody(t, r.statusText));
+  }
 }
 
 export function messageFromHttpBody(text: string, fallback: string): string {
@@ -39,33 +52,33 @@ export async function apiGet<T = unknown>(path: string, params?: Record<string, 
       u.searchParams.set(k, String(v));
     }
   }
-  const r = await fetch(u.toString(), { headers: { [USER_HEADER]: localStorage.getItem("exam-agent-user-id") || DEFAULT_USER } });
-  if (!r.ok) {
-    const t = await r.text();
-    throw new Error(messageFromHttpBody(t, r.statusText));
-  }
+  const r = await fetch(u.toString(), {
+    credentials: "include",
+    headers: { [USER_HEADER]: localStorage.getItem("exam-agent-user-id") || DEFAULT_USER },
+  });
+  await assertOk(r);
   return (await r.json()) as T;
 }
 
 export async function apiPost<T = unknown>(path: string, body?: unknown) {
-  const r = await fetch(path, { method: "POST", headers: headers(), body: body ? JSON.stringify(body) : undefined });
-  if (!r.ok) {
-    const t = await r.text();
-    throw new Error(messageFromHttpBody(t, r.statusText));
-  }
+  const r = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: headers(),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  await assertOk(r);
   return (await r.json()) as T;
 }
 
 export async function apiPatch<T = unknown>(path: string, body?: unknown) {
   const r = await fetch(path, {
     method: "PATCH",
+    credentials: "include",
     headers: headers(),
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) {
-    const t = await r.text();
-    throw new Error(messageFromHttpBody(t, r.statusText));
-  }
+  await assertOk(r);
   return (await r.json()) as T;
 }
 
