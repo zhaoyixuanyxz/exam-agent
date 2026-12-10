@@ -17,7 +17,7 @@ from app.api.paper_sets_v23 import router as paper_sets_v23_router
 from app.api.question_bank_v23 import router as question_bank_v23_router
 from app.api.resource_directory import router as resource_directory_router
 from app.api.session_auth import router as session_auth_router
-from app.api.session_auth import SessionGateMiddleware
+from app.api.session_auth import SessionGateMiddleware, resolve_session_middleware_secret
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
@@ -48,9 +48,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(SessionGateMiddleware)
+_SESSION_MIDDLEWARE_SECRET = resolve_session_middleware_secret(settings.session_secret)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=settings.session_secret or "dev-invalid-not-for-login",
+    secret_key=_SESSION_MIDDLEWARE_SECRET,
     session_cookie="exam_agent_session",
     same_site="lax",
     https_only=False,

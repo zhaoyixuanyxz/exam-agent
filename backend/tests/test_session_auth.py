@@ -2,8 +2,19 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from app.api.session_auth import resolve_session_middleware_secret
 from app.config import settings
-from app.main import app
+from app.main import app, _SESSION_MIDDLEWARE_SECRET
+
+
+def test_empty_session_secret_uses_random_not_committed_fallback():
+    key = resolve_session_middleware_secret("")
+    assert key != "dev-invalid-not-for-login"
+    assert len(key) == 64
+
+
+def test_configured_session_secret_used_for_middleware():
+    assert _SESSION_MIDDLEWARE_SECRET == (settings.session_secret or "").strip()
 
 
 def test_conversations_without_session_is_401():

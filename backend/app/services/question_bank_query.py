@@ -89,6 +89,7 @@ def _scope_filter(user: AppUser) -> Any:
         return None
     return or_(
         QuestionAsset.owner_user_id == str(user.id),
+        QuestionAsset.owner_user_id == DEFAULT_USER_ID,
         QuestionAsset.owner_user_id.is_(None),
         QuestionAsset.visibility == "public",
     )

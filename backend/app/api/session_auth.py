@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Request
@@ -23,6 +24,14 @@ class LoginBody(BaseModel):
 
 def _gate_configured() -> bool:
     return bool((settings.gate_user or "").strip() and (settings.gate_password or "") and (settings.session_secret or "").strip())
+
+
+def resolve_session_middleware_secret(session_secret: str) -> str:
+    """Signing key for SessionMiddleware. Empty setting → process-local random (login still gated)."""
+    s = (session_secret or "").strip()
+    if s:
+        return s
+    return secrets.token_hex(32)
 
 
 class SessionGateMiddleware(BaseHTTPMiddleware):

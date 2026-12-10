@@ -16,7 +16,7 @@ from app.db.models import (
     QuestionAsset,
     QuestionKnowledgeLink,
 )
-from app.db.v23_ids import DEFAULT_USER_ID
+from app.db.v23_ids import DEFAULT_USER_ID, INNER_TEACHER_ID
 from app.models.schemas import KnowledgeAnalysisResult
 
 
@@ -140,9 +140,9 @@ def link_asset_to_knowledge(
 
 
 def backfill_default_owner_for_question_assets(session: Session) -> None:
-    if not session.get(AppUser, DEFAULT_USER_ID):
+    if not session.get(AppUser, INNER_TEACHER_ID):
         return
     for row in session.execute(
         select(QuestionAsset).where(QuestionAsset.owner_user_id.is_(None))
     ).scalars():
-        row.owner_user_id = DEFAULT_USER_ID
+        row.owner_user_id = INNER_TEACHER_ID
