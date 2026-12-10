@@ -16,4 +16,29 @@ os.environ.setdefault("GATE_USER", "pytest-gate")
 os.environ.setdefault("GATE_PASSWORD", "pytest-gate-secret")
 os.environ.setdefault("SESSION_SECRET", "pytest-session-secret")
 
+import fastapi.testclient as ftc
+from fastapi.testclient import TestClient as _OrigTestClient
+
+
+class GateAwareTestClient(_OrigTestClient):
+    def __init__(self, *args, skip_gate_login: bool = False, **kwargs):
+        self.skip_gate_login = skip_gate_login
+        super().__init__(*args, **kwargs)
+
+    def __enter__(self):
+        super().__enter__()
+        if not self.skip_gate_login:
+            r = self.post(
+                "/api/login",
+                json={
+                    "username": os.environ["GATE_USER"],
+                    "password": os.environ["GATE_PASSWORD"],
+                },
+            )
+            assert r.status_code == 200, r.text
+        return self
+
+
+ftc.TestClient = GateAwareTestClient
+
 (Path(__file__).resolve().parent / ".pytest_tmp").mkdir(exist_ok=True)
