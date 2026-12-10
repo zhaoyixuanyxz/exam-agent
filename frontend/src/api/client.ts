@@ -1,4 +1,4 @@
-import { markGateClosed } from "../auth/gate";
+import { markGateClosed } from "../auth/gate.ts";
 
 const USER_HEADER = "X-User-Id";
 const DEFAULT_USER = "00000000-0000-4000-8000-000000000001";
