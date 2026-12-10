@@ -7,9 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException
 from sqlalchemy import select
 
-from app.api.deps import get_or_ensure_user
+from app.api.deps import get_or_ensure_user, header_user_id
 from app.db.models import AppUser, AuditLog
-from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
 from app.models.schemas import AppUserDTO, AuditLogEntryDTO
 
@@ -20,7 +19,7 @@ router = APIRouter(prefix="/api", tags=["users"])
 def get_me(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> AppUserDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         u: AppUser = get_or_ensure_user(s, uid)
         return AppUserDTO(
@@ -36,7 +35,7 @@ def list_audit(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
     limit: int = 200,
 ) -> list[AuditLogEntryDTO]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         u = get_or_ensure_user(s, uid)
         if (u.role or "") != "admin":

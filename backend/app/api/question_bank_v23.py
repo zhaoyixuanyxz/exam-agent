@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Header, Query
-from app.api.deps import get_or_ensure_user
+from app.api.deps import get_or_ensure_user, header_user_id
 from app.db.models import AppUser, RemixJob
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
@@ -151,7 +151,7 @@ def get_question_bank(
     sort: str = "created_desc",
 ) -> QuestionBankListResponse:
     _ = review
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     subj = (subject or "").strip() or None
     kind_norm = (kind or KIND_STRUCTURED).strip() or KIND_STRUCTURED
     if kind_norm not in BANK_KINDS:
@@ -203,7 +203,7 @@ def remix_similar(
     background_tasks: BackgroundTasks,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> RemixJobDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         try:
@@ -237,7 +237,7 @@ def remix_explainer_paper(
     if "count" in body:
         raise HTTPException(400, "题数由考点个数决定，不能手改")
     req = RemixExplainerRequest.model_validate(body)
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         try:
@@ -268,7 +268,7 @@ def remix_practice(
     background_tasks: BackgroundTasks,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> RemixJobDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         try:
@@ -320,7 +320,7 @@ def post_question_knowledge_point(
     body: BankKnowledgePointBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> BankItemDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     generated_name: str | None = None
     stem: str = ""
     options: list | None = None
@@ -384,7 +384,7 @@ def get_question_detail(
     asset_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> BankItemDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         dto = bank_item_dto_for_approved_item(s, user=user, item_id=asset_id)
@@ -399,7 +399,7 @@ def patch_question(
     body: QuestionAssetPatchRequest,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> QuestionAssetDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         item = load_approved_bank_item(s, user=user, item_id=item_id)

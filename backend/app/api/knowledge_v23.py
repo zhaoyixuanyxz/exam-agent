@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import KnowledgeKeyMapping, KnowledgePointCanonical, QuestionKnowledgeLink
 from app.db.sync_session import sync_session
-from app.db.v23_ids import DEFAULT_USER_ID
+from app.api.deps import header_user_id
 from app.models.schemas import KnowledgePointCanonicalDTO, KnowledgePointListResponse
 from app.services.audit_log import log_action
 
@@ -65,7 +65,7 @@ def merge_alias(
     body: MergeKpBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict:
-    uid = (x_user_id or DEFAULT_USER_ID).strip()
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         kpc = s.get(KnowledgePointCanonical, body.to_knowledge_point_id)
         if not kpc:

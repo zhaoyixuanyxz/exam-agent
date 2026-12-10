@@ -9,14 +9,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import AppUser
-from app.db.v23_ids import DEFAULT_USER_ID
+from app.db.v23_ids import DEFAULT_USER_ID, INNER_TEACHER_ID
 from app.db.sync_session import sync_session
 
 
 def header_user_id(
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> str:
-    return (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = (x_user_id or "").strip()
+    if not uid or uid == DEFAULT_USER_ID:
+        return INNER_TEACHER_ID
+    return uid
 
 
 def get_user_by_id_str(session: Session, user_id: str) -> AppUser | None:

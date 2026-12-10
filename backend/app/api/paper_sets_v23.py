@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException
 
-from app.api.deps import get_or_ensure_user
+from app.api.deps import get_or_ensure_user, header_user_id
 from app.db.models import AppUser, Conversation, PaperSet
 from app.db.v23_ids import DEFAULT_USER_ID
 from app.db.sync_session import sync_session
@@ -36,7 +36,7 @@ def list_sets(
     conversation_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> list[PaperSetDTO]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         if not s.get(Conversation, conversation_id):
@@ -51,7 +51,7 @@ def create_set(
     body: PaperSetCreateRequest,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> PaperSetDTO:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         if not s.get(Conversation, conversation_id):
@@ -71,7 +71,7 @@ def get_set(
     set_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> PaperSetDetailDTO:
-    _ = (x_user_id or "").strip() or DEFAULT_USER_ID
+    _ = header_user_id(x_user_id)
     with sync_session() as s:
         ps = s.get(PaperSet, set_id)
         if not ps or str(ps.conversation_id) != str(conversation_id):
@@ -88,7 +88,7 @@ def add_to_set(
     body: PaperSetAddItemsRequest,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         ps = s.get(PaperSet, set_id)
@@ -117,7 +117,7 @@ def post_compile_paper(
     body: CompilePaperRequest,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> CompilePaperResponse:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user = get_or_ensure_user(s, uid)
         return compile_paper(s, user, body)
