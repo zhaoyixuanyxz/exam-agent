@@ -6,7 +6,8 @@ const shared = process.env.EXAM_AGENT_SHARED === "1";
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    port: 5188,
+    strictPort: true,
     // Plan A: allow Tailscale IP / Cloudflare tunnel Host headers
     ...(shared ? { host: true, allowedHosts: true } : {}),
     proxy: {

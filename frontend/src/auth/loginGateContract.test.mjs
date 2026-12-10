@@ -26,5 +26,13 @@ describe("login gate in App", () => {
     assert.match(login, /type="password"/);
     assert.match(login, /登录/);
     assert.doesNotMatch(login, /\/api\/login/);
+    assert.match(login, /试卷工作台/);
+    assert.match(login, /拆题、出考点、生成练习/);
+    assert.match(login, /label: "拆题"/);
+    assert.match(login, /label: "考点"/);
+    assert.match(login, /label: "练习"/);
+    assert.match(login, /✂️/);
+    assert.match(login, /📌/);
+    assert.match(login, /📝/);
   });
 });
