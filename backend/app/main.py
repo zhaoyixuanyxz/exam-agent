@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.agent.graph import setup_checkpoint, shutdown_checkpoint
 from app.api.chat import router as chat_router
@@ -15,6 +16,8 @@ from app.api.knowledge_v23 import router as knowledge_v23_router
 from app.api.paper_sets_v23 import router as paper_sets_v23_router
 from app.api.question_bank_v23 import router as question_bank_v23_router
 from app.api.resource_directory import router as resource_directory_router
+from app.api.session_auth import router as session_auth_router
+from app.api.session_auth import SessionGateMiddleware
 from app.api.users_v23 import router as users_v23_router
 from app.config import settings
 from app.db.init_db import init_db
@@ -44,7 +47,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(SessionGateMiddleware)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret or "dev-invalid-not-for-login",
+    session_cookie="exam_agent_session",
+    same_site="lax",
+    https_only=False,
+)
 
+app.include_router(session_auth_router)
 app.include_router(chat_router)
 app.include_router(exam_papers_router)
 app.include_router(question_bank_v23_router)

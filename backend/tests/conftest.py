@@ -12,4 +12,8 @@ _fd, _tmp_db = tempfile.mkstemp(suffix=".db", dir=_session_db_dir)
 os.close(_fd)
 os.environ["EXAM_AGENT_TEST_DB_PATH"] = Path(_tmp_db).resolve().as_posix()
 
+os.environ.setdefault("GATE_USER", "pytest-gate")
+os.environ.setdefault("GATE_PASSWORD", "pytest-gate-secret")
+os.environ.setdefault("SESSION_SECRET", "pytest-session-secret")
+
 (Path(__file__).resolve().parent / ".pytest_tmp").mkdir(exist_ok=True)
