@@ -160,6 +160,7 @@ def commit_practice_artifacts(
     source_tool: str,
     snapshot: dict | None,
     generation_id: str | None = None,
+    practice_payload: dict | None = None,
 ) -> str:
     """Persist practice PDF paths as artifacts and enqueue governance intake."""
     if not question_path.is_file():
@@ -204,6 +205,7 @@ def commit_practice_artifacts(
         intended_kinds=(KIND_PRACTICE_Q, KIND_PRACTICE_A),
         knowledge_point_key=kp,
         snapshot=snap,
+        practice_payload=practice_payload,
     )
     return gid
 
@@ -516,6 +518,12 @@ def store_drafted_practice(
     q_disp = f"{subject} · {kp.name} · 练习卷"
     a_disp = f"{subject} · {kp.name} · 参考答案"
     base_snap = base_snap_pre
+    dumped = (
+        practice.model_dump(mode="json")
+        if hasattr(practice, "model_dump")
+        else None
+    )
+    practice_payload = dumped if isinstance(dumped, dict) else None
     commit_practice_artifacts(
         session,
         paper=paper,
@@ -528,6 +536,7 @@ def store_drafted_practice(
         source_tool=source_tool,
         snapshot=base_snap,
         generation_id=gid,
+        practice_payload=practice_payload,
     )
     session.commit()
     return None
