@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.db.models import ExamPaper, GovernanceItem, QuestionAsset
 from app.db.sync_session import sync_session
 from app.models.schemas import KnowledgeAnalysisResult, StructuredPaper
-from app.db.v23_ids import DEFAULT_USER_ID
+from app.db.v23_ids import INNER_TEACHER_ID
 from app.services.knowledge_sync import (
     delete_links_for_asset_ids,
     link_asset_to_knowledge,
@@ -158,7 +158,7 @@ def rebuild_question_assets_for_paper_sync(session: Session, paper: ExamPaper) -
             source_paper_name=pl.get("source_paper_name"),
             quality_status="pending",
             review_status="pending_review",
-            owner_user_id=DEFAULT_USER_ID,
+            owner_user_id=INNER_TEACHER_ID,
             created_at=now,
             updated_at=now,
         )

@@ -152,6 +152,14 @@ def _apply_governance_user_scope(stmt: Any, user: AppUser) -> Any:
     )
 
 
+def _group_list_preview(session: Session, items: list[GovernanceItem]) -> str:
+    for it in items:
+        text = _effective_preview(session, it)
+        if text:
+            return text
+    return ""
+
+
 def group_to_list_item(
     session: Session, group: GovernanceGroup, items: list[GovernanceItem]
 ) -> GovernanceGroupListItem:
@@ -163,6 +171,7 @@ def group_to_list_item(
         paper_name=_paper_name(session, group.paper_id),
         knowledge_point_key=group.knowledge_point_key,
         kinds_summary=_kinds_summary(items),
+        preview_text=_group_list_preview(session, items),
         created_at=_dt_iso(group.created_at),
     )
 

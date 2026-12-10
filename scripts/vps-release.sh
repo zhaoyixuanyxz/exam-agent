@@ -14,6 +14,10 @@ fi
 docker compose up -d --build
 docker tag "${IMAGE}:latest" "exam-agent:sha-${SHA}"
 
+set -a
+[ -f .env.deploy ] && . ./.env.deploy
+set +a
+
 if ! bash scripts/smoke.sh http://127.0.0.1; then
   echo "smoke failed at ${SHA}" >&2
   if [[ -n "$PREV" ]]; then

@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { GATE_STORAGE_KEY, isGateOpen, tryOpenGate } from "./gate.ts";
+import { GATE_STORAGE_KEY, isGateOpen, markGateOpen, markGateClosed } from "./gate.ts";
 
-function mem(): { store: Record<string, string>; getItem: (k: string) => string | null; setItem: (k: string, v: string) => void } {
+function mem(): {
+  store: Record<string, string>;
+  getItem: (k: string) => string | null;
+  setItem: (k: string, v: string) => void;
+  removeItem: (k: string) => void;
+} {
   const store: Record<string, string> = {};
   return {
     store,
     getItem: (k) => (k in store ? store[k] : null),
     setItem: (k, v) => {
       store[k] = v;
+    },
+    removeItem: (k) => {
+      delete store[k];
     },
   };
 }
@@ -18,19 +26,31 @@ describe("login gate", () => {
     assert.equal(isGateOpen(mem()), false);
   });
 
-  it("opens only for zhu / 20020225 and stores flag not password", () => {
+  it("markGateOpen sets flag without storing credentials", () => {
     const s = mem();
-    assert.equal(tryOpenGate("zhu", "20020225", s), true);
+    markGateOpen(s);
     assert.equal(s.store[GATE_STORAGE_KEY], "1");
-    assert.equal(Object.values(s.store).includes("20020225"), false);
+    assert.equal(Object.keys(s.store).length, 1);
     assert.equal(isGateOpen(s), true);
   });
 
-  it("rejects wrong or empty credentials", () => {
+  it("markGateClosed clears flag via removeItem", () => {
     const s = mem();
-    assert.equal(tryOpenGate("zhu", "wrong", s), false);
-    assert.equal(tryOpenGate("", "20020225", s), false);
-    assert.equal(tryOpenGate("zhu", "", s), false);
+    markGateOpen(s);
+    markGateClosed(s);
     assert.equal(isGateOpen(s), false);
+    assert.equal(s.store[GATE_STORAGE_KEY], undefined);
+  });
+
+  it("markGateClosed clears flag when removeItem is missing", () => {
+    const store: Record<string, string> = { [GATE_STORAGE_KEY]: "1" };
+    const writer = {
+      setItem: (k: string, v: string) => {
+        store[k] = v;
+      },
+    };
+    markGateClosed(writer);
+    assert.equal(store[GATE_STORAGE_KEY], "");
+    assert.equal(isGateOpen({ getItem: (k) => store[k] ?? null }), false);
   });
 });

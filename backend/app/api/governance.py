@@ -6,10 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Header, Query
 
-from app.api.deps import get_or_ensure_user
+from app.api.deps import get_or_ensure_user, header_user_id
 from app.db.models import AppUser, GovernanceGroup, GovernanceItem
 from app.db.sync_session import sync_session
-from app.db.v23_ids import DEFAULT_USER_ID
 from app.models.schemas import (
     GovernanceGroupDetail,
     GovernanceGroupListResponse,
@@ -82,7 +81,7 @@ def list_groups(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> GovernanceGroupListResponse:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         rows, total = list_governance_groups(
@@ -105,7 +104,7 @@ def get_group(
     group_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> GovernanceGroupDetail:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         detail = get_governance_group_detail(s, group_id, user=user)
@@ -119,7 +118,7 @@ def post_approve_group(
     group_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         _require_group(s, user, group_id, mutate=True)
@@ -137,7 +136,7 @@ def post_reject_group(
     body: GovernanceRejectBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         _require_group(s, user, group_id, mutate=True)
@@ -154,7 +153,7 @@ def post_approve_item(
     item_id: str,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         _require_item(s, user, item_id, mutate=True)
@@ -172,7 +171,7 @@ def post_reject_item(
     body: GovernanceRejectBody,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> dict[str, str]:
-    uid = (x_user_id or "").strip() or DEFAULT_USER_ID
+    uid = header_user_id(x_user_id)
     with sync_session() as s:
         user: AppUser = get_or_ensure_user(s, uid)
         _require_item(s, user, item_id, mutate=True)

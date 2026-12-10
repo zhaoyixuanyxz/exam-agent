@@ -20,12 +20,14 @@ describe("login gate in App", () => {
     assert.ok(loginIdx >= 0 && shellIdx > loginIdx);
   });
 
-  it("login form checks credentials and shows Chinese error", () => {
-    assert.match(login, /tryOpenGate/);
+  it("login form posts to server login and shows Chinese error", () => {
+    assert.match(login, /\/api\/login/);
+    assert.match(login, /credentials:\s*"include"/);
+    assert.match(login, /markGateOpen/);
     assert.match(login, /账号或密码不对/);
     assert.match(login, /type="password"/);
     assert.match(login, /登录/);
-    assert.doesNotMatch(login, /\/api\/login/);
+    assert.doesNotMatch(login, /tryOpenGate/);
     assert.match(login, /试卷工作台/);
     assert.match(login, /拆题、出考点、生成练习/);
     assert.match(login, /label: "拆题"/);

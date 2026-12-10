@@ -43,7 +43,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-          printf '%s\n' 'DEEPSEEK_API_KEY=sk-ci-github-actions-not-called' > .env
+          printf '%s\n' \
+            'DEEPSEEK_API_KEY=sk-ci-github-actions-not-called' \
+            'GATE_USER=pytest-gate' \
+            'GATE_PASSWORD=pytest-gate-secret' \
+            'SESSION_SECRET=pytest-session-secret' > .env
           python -m pytest -q -m "not katex"
 
   deploy:

@@ -1351,6 +1351,7 @@ class GovernanceGroupListItem(BaseModel):
     paper_name: str = ""
     knowledge_point_key: str | None = None
     kinds_summary: list[str] = Field(default_factory=list)
+    preview_text: str = ""
     created_at: str | None = None
 
 
